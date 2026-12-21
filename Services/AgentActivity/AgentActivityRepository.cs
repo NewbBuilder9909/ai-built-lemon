@@ -63,6 +63,7 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
             var dto = await Find<AgentActivityRunDto>(db, tenantId, r.ExternalId) ?? new AgentActivityRunDto { TenantId = tenantId, ExternalId = r.ExternalId };
             dto.Tool = r.Tool; dto.ConnectionId = r.ConnectionId; dto.SourceExternalId = r.SourceExternalId; dto.ActorType = r.ActorType;
             dto.Status = r.Status; dto.WorkItemExternalId = r.WorkItemExternalId; dto.StartedUtc = r.StartedUtc; dto.CompletedUtc = r.CompletedUtc;
+            dto.Model = string.IsNullOrWhiteSpace(r.Model) ? null : r.Model.Trim();
             dto.ImportKey = importKey;
             await Save(db, dto, dto.Id);
         }
@@ -70,7 +71,7 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
         foreach (var x in d.Interactions)
         {
             var dto = await Find<AgentActivityInteractionDto>(db, tenantId, x.ExternalId) ?? new AgentActivityInteractionDto { TenantId = tenantId, ExternalId = x.ExternalId };
-            dto.RunExternalId = x.RunExternalId; dto.Sequence = x.Sequence; dto.Kind = x.Kind; dto.OccurredUtc = x.OccurredUtc; dto.ImportKey = importKey;
+            dto.RunExternalId = x.RunExternalId; dto.Sequence = x.Sequence; dto.Kind = FitInteractionKind(x.Kind); dto.OccurredUtc = x.OccurredUtc; dto.ImportKey = importKey;
             await Save(db, dto, dto.Id);
         }
 
@@ -224,4 +225,9 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
         if (id == 0) await db.InsertAsync(dto);
         else await db.UpdateAsync(dto);
     }
+
+    /// <summary>The interaction kind column holds 32 characters. A longer kind (for example a turn labelled with a long model name) is shortened rather than failing the import. The model itself is kept on the run.</summary>
+    private static string? FitInteractionKind(string? kind) =>
+        kind is { Length: > 32 } ? kind[..31] + "…" : kind;
+
 }

@@ -233,7 +233,7 @@ public static class AgentActivityVendorImportParser
                     }
                     bAcc.AddTokens(inp, outp);
                     var op = TryGetString(root, "operation") ?? "InvokeModel";
-                    bAcc.Interactions.Add(new AgentInteraction($"{key}:i:{bAcc.Interactions.Count + 1}", key, bAcc.Interactions.Count + 1, $"{op} ({modelId})", ts));
+                    bAcc.Interactions.Add(new AgentInteraction($"{key}:i:{bAcc.Interactions.Count + 1}", key, bAcc.Interactions.Count + 1, op, ts));
                     continue;
                 }
 
