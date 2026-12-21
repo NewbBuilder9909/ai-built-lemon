@@ -24,12 +24,24 @@ public sealed class AgentActivityComposer : IComposer
             .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
         builder.Services.AddHttpClient<OpenAiAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
+        builder.Services.AddHttpClient<OpenRouterAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
+        builder.Services.AddHttpClient<XaiAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
+        builder.Services.AddHttpClient<GitHubCopilotAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
+        builder.Services.AddHttpClient<WindsurfAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
         builder.Services.AddHttpClient<DeepSeekAgentActivityClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(OutboundEndpointPolicy.CreateHandler);
 
         builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<AnthropicAgentActivityClient>());
         builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<CursorAgentActivityClient>());
         builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<OpenAiAgentActivityClient>());
+        builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<OpenRouterAgentActivityClient>());
+        builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<XaiAgentActivityClient>());
+        builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<GitHubCopilotAgentActivityClient>());
+        builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<WindsurfAgentActivityClient>());
         builder.Services.AddTransient<IAgentActivityVendorClient>(sp => sp.GetRequiredService<DeepSeekAgentActivityClient>());
         builder.Services.AddTransient<IAgentActivityVendorClientRegistry, AgentActivityVendorClientRegistry>();
         builder.Services.AddScoped<IAgentActivityConnectorService, AgentActivityConnectorService>();

@@ -16,7 +16,8 @@ public sealed record AgentRun(
     string? Status,
     string? WorkItemExternalId,
     DateTime? StartedUtc,
-    DateTime? CompletedUtc)
+    DateTime? CompletedUtc,
+    string? Model = null)
 {
     public bool IsAgent => string.Equals(ActorType, "agent", StringComparison.OrdinalIgnoreCase);
 }

@@ -26,7 +26,7 @@ public static class AgentActivityParser
     {
         ["$"] = ["schemaVersion", "tenantId", "asOfUtc", "workItems", "runs", "artifacts", "decisions", "measurements", "interactions", "costs", "expectations"],
         ["workItems"] = ["id", "tenantId", "source", "connectionId", "externalId", "title"],
-        ["runs"] = ["id", "tenantId", "source", "connectionId", "externalId", "workItemId", "actorType", "status", "startedUtc", "completedUtc"],
+        ["runs"] = ["id", "tenantId", "source", "connectionId", "externalId", "workItemId", "actorType", "status", "startedUtc", "completedUtc", "model"],
         ["artifacts"] = ["id", "tenantId", "runId", "kind", "url", "reference"],
         ["decisions"] = ["id", "tenantId", "artifactId", "kind", "status", "decidedUtc"],
         ["interactions"] = ["id", "tenantId", "runId", "sequence", "kind", "occurredUtc"],

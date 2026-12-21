@@ -32,6 +32,8 @@ public sealed record AgentRunRow(
 
 public sealed record AgentToolSummary(string Tool, int Runs, int Completed, int Linked, int ReviewedAndMerged, int MergedWithoutReview, long? Tokens);
 
+public sealed record AgentModelSummary(string Model, bool IsReported, int Runs, string Tools, long? Tokens, IReadOnlyList<(decimal Amount, string Currency)> Costs);
+
 public sealed record AgentWorkItemSummary(
     string ExternalId,
     string Label,
@@ -48,6 +50,7 @@ public sealed record AgentActivityReport(
     IReadOnlyList<AgentRunRow> AgentRuns,
     IReadOnlyList<AgentRunRow> HumanRuns,
     IReadOnlyList<AgentToolSummary> Tools,
+    IReadOnlyList<AgentModelSummary> Models,
     IReadOnlyList<AgentWorkItemSummary> WorkItems,
     IReadOnlyList<AgentRunRow> UnlinkedRuns,
     IReadOnlyList<AgentActivityGap> Gaps,
@@ -154,7 +157,21 @@ public static class AgentActivityReportBuilder
         var agentCosts = agents.SelectMany(r => costsByRun.GetValueOrDefault(r.Run.ExternalId) ?? []).Concat(directCosts.Values.SelectMany(x => x))
             .Concat(data.Costs.Where(c => c.RunExternalId is null && c.WorkItemExternalId is null)).ToList();
 
-        return new AgentActivityReport(agents, humans, tools, items, unlinked, gaps, data.Imports, interactionsReported, costsReported,
+        var models = agents
+            .GroupBy(r => string.IsNullOrWhiteSpace(r.Run.Model) ? "" : r.Run.Model.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new AgentModelSummary(
+                g.Key.Length == 0 ? "Unknown (not reported)" : g.First().Run.Model!.Trim(),
+                g.Key.Length > 0,
+                g.Count(),
+                string.Join(", ", g.Select(r => r.Run.Tool).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t => t, StringComparer.OrdinalIgnoreCase)),
+                SumTokens(g.SelectMany(r => costsByRun.GetValueOrDefault(r.Run.ExternalId) ?? []).ToList()),
+                SumMoney(g.SelectMany(r => costsByRun.GetValueOrDefault(r.Run.ExternalId) ?? []).ToList())))
+            .OrderByDescending(m => m.IsReported)
+            .ThenByDescending(m => m.Runs)
+            .ThenBy(m => m.Model, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new AgentActivityReport(agents, humans, tools, models, items, unlinked, gaps, data.Imports, interactionsReported, costsReported,
             SumTokens(agentCosts), SumMoney(agentCosts), agents.Count(r => r.CostRecorded));
     }
 

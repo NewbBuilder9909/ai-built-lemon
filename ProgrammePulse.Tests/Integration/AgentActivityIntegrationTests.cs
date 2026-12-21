@@ -93,6 +93,11 @@ public sealed class AgentActivityIntegrationTests(ProgrammePulseWebApplicationFa
         Assert.Contains("OpenAI / ChatGPT / Codex", connectorsHtml);
         Assert.Contains("DeepSeek", connectorsHtml);
         Assert.Contains("Google Gemini", connectorsHtml);
+        Assert.Contains("Amazon Bedrock (incl. Amazon Ergo)", connectorsHtml);
+        Assert.Contains("GitHub Copilot", connectorsHtml);
+        Assert.Contains("OpenRouter", connectorsHtml);
+        Assert.Contains("xAI / Grok", connectorsHtml);
+        Assert.Contains("Windsurf (Codeium)", connectorsHtml);
 
         var lead = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.ProjectManager, tenant));
         var leadConnectors = await lead.GetAsync("/staffops/agent-activity/connectors");
@@ -109,12 +114,18 @@ public sealed class AgentActivityIntegrationTests(ProgrammePulseWebApplicationFa
             const string claudeJsonl = "{\"sessionId\":\"cc-int-1\",\"type\":\"assistant\",\"timestamp\":\"2026-12-20T09:00:00Z\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"content\":\"NEVER STORE\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":250}}}\n";
             var res2 = await import.ImportAsync(tenant, claudeJsonl, "claude.jsonl", null);
             Assert.True(res2.Imported, string.Join("; ", res2.Errors));
+
+            const string ergoBedrock = "{\"timestamp\":\"2026-12-20T14:00:00Z\",\"modelId\":\"amazon.ergo-v1\",\"operation\":\"Converse\",\"requestId\":\"req-ergo-int\",\"input\":{\"inputTokenCount\":5000,\"inputBodyJson\":{\"prompt\":\"NEVER STORE BEDROCK\"}},\"output\":{\"outputTokenCount\":1200}}\n";
+            var res3 = await import.ImportAsync(tenant, ergoBedrock, "bedrock-ergo.jsonl", null);
+            Assert.True(res3.Imported, string.Join("; ", res3.Errors));
         }
 
         var pageHtml = WebUtility.HtmlDecode(await (await admin.GetAsync("/staffops/agent-activity")).Content.ReadAsStringAsync());
         Assert.Contains("Google Gemini", pageHtml);
         Assert.Contains("Claude Code", pageHtml);
         Assert.Contains("4.20 GBP", pageHtml);
+        Assert.Contains("amazon.ergo-v1", pageHtml);
+        Assert.Contains("By model", pageHtml);
         Assert.DoesNotContain("NEVER STORE", pageHtml);
 
         var other = await CreateTenantAsync(switchOn: true);

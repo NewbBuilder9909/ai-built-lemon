@@ -18,6 +18,10 @@ public static class OutboundEndpointPolicy
             "Cursor" => ("api.cursor.com", "/teams"),
             "OpenAI" => ("api.openai.com", "/v1/organization"),
             "DeepSeek" => ("api.deepseek.com", "/user/balance"),
+            "OpenRouter" => ("openrouter.ai", "/api/v1/activity"),
+            "xAI" => ("management-api.x.ai", "/v1/billing/teams"),
+            "GitHubCopilot" => ("api.github.com", "/orgs"),
+            "Windsurf" => ("server.codeium.com", "/api/v1/CascadeAnalytics"),
             _ => ("", "")
         };
         return host.Length > 0 && uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase)

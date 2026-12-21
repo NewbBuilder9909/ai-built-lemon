@@ -38,7 +38,7 @@
         Upload a JSON export of AI agent runs. The file follows the shape of the offline agent delivery fixture:
         <code>workItems</code>, <code>runs</code> (each marked <code>actorType</code> agent or human), <code>artifacts</code> and <code>decisions</code>,
         optionally with <code>interactions</code> (kind, order and time only) and <code>costs</code> (tokens or money, only where the tool reports them).
-        Also supports local session logs (<code>.jsonl</code> from Claude Code or OpenAI Codex CLI — prompts and message bodies are dropped on import) and billing CSV exports (<code>.csv</code> from Google Cloud Billing for Gemini or DeepSeek Platform). No credentials are needed for file imports.
+        Also supports local session logs (<code>.jsonl</code> from Claude Code, OpenAI Codex CLI, Aider <code>--analytics-log</code>, or Amazon Bedrock Model Invocation Logs including Amazon Ergo), session JSON exports (OpenCode <code>opencode export</code> and Cline <code>taskHistory.json</code>), and billing CSV exports (<code>.csv</code> from AWS Cost &amp; Usage Reports for Amazon Bedrock / Ergo, Google Cloud Billing for Gemini, and DeepSeek Platform). Prompts, message bodies and output text are dropped on import. No credentials are needed for file imports.
     </p>
     <p>
         Only those fields are stored. Prompts, transcripts and output text are dropped on import, even if the file contains them.

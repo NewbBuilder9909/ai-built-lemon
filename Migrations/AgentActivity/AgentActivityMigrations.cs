@@ -16,7 +16,8 @@ public sealed class AgentActivityMigrationPlan : MigrationPlan
     {
         From(string.Empty)
             .To<AddAgentActivityTables>("2026-12-agentactivity-01")
-            .To<AddAgentActivityConnectionsTable>("2026-12-agentactivity-02");
+            .To<AddAgentActivityConnectionsTable>("2026-12-agentactivity-02")
+            .To<AddAgentActivityModelAndScopeColumns>("2026-12-agentactivity-03");
     }
 }
 
@@ -79,6 +80,21 @@ public sealed class AddAgentActivityConnectionsTable(IMigrationContext context) 
             $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_AgentActivity_Connection_tenant_provider' AND object_id = OBJECT_ID('[{AgentActivityConnectionDto.TableName}]')) " +
             $"CREATE UNIQUE NONCLUSTERED INDEX [UX_AgentActivity_Connection_tenant_provider] ON [{AgentActivityConnectionDto.TableName}] ([tenantId], [provider])");
 
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Adds nullable model column on AgentActivity_Run and scope column on AgentActivity_Connection. Idempotent.</summary>
+public sealed class AddAgentActivityModelAndScopeColumns(IMigrationContext context) : AsyncMigrationBase(context)
+{
+    protected override Task MigrateAsync()
+    {
+        Database.Execute(
+            $"IF COL_LENGTH('{AgentActivityRunDto.TableName}', 'model') IS NULL " +
+            $"ALTER TABLE [{AgentActivityRunDto.TableName}] ADD [model] NVARCHAR(128) NULL;");
+        Database.Execute(
+            $"IF COL_LENGTH('{AgentActivityConnectionDto.TableName}', 'scope') IS NULL " +
+            $"ALTER TABLE [{AgentActivityConnectionDto.TableName}] ADD [scope] NVARCHAR(128) NULL;");
         return Task.CompletedTask;
     }
 }

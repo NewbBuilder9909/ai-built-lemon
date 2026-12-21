@@ -12,9 +12,9 @@ public interface IAgentActivityRepository
 
     Task<IReadOnlyList<AgentActivityConnectionSummary>> ListConnectionsAsync(Guid tenantId, CancellationToken cancellationToken = default);
 
-    Task<(string Status, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default);
+    Task<(string Status, string? Scope, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default);
 
-    Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default);
+    Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string? scope, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default);
 
     Task<bool> DisconnectConnectionAsync(Guid tenantId, string provider, DateTime nowUtc, CancellationToken cancellationToken = default);
 
@@ -113,7 +113,7 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
 
         return new AgentActivityData(
             workItems.Select(w => new AgentWorkItem(w.ExternalId, w.Source, w.SourceExternalId, w.Title)).ToList(),
-            runs.Select(r => new AgentRun(r.ExternalId, r.Tool, r.ConnectionId, r.SourceExternalId, r.ActorType, r.Status, r.WorkItemExternalId, r.StartedUtc, r.CompletedUtc)).ToList(),
+            runs.Select(r => new AgentRun(r.ExternalId, r.Tool, r.ConnectionId, r.SourceExternalId, r.ActorType, r.Status, r.WorkItemExternalId, r.StartedUtc, r.CompletedUtc, r.Model)).ToList(),
             interactions.Select(x => new AgentInteraction(x.ExternalId, x.RunExternalId, x.Sequence, x.Kind, x.OccurredUtc)).ToList(),
             costs.Select(c => new AgentCost(c.ExternalId, c.RunExternalId, c.WorkItemExternalId, c.InputTokens, c.OutputTokens, c.Amount, c.Currency)).ToList(),
             artifacts.Select(a => new AgentArtifact(a.ExternalId, a.RunExternalId, a.Kind, a.Reference)).ToList(),
@@ -130,18 +130,18 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
         var rows = await scope.Database.FetchAsync<AgentActivityConnectionDto>(
             Sql.Builder.Where("tenantId = @0", tenantId).OrderBy("provider"), cancellationToken);
         return rows.Select(r => new AgentActivityConnectionSummary(
-            r.ConnectionKey, r.Provider, r.Status, r.LastSyncedAtUtc, r.LastSyncSummary, r.LastError, r.UpdatedAtUtc)).ToList();
+            r.ConnectionKey, r.Provider, r.Status, r.Scope, r.LastSyncedAtUtc, r.LastSyncSummary, r.LastError, r.UpdatedAtUtc)).ToList();
     }
 
-    public async Task<(string Status, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default)
+    public async Task<(string Status, string? Scope, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default)
     {
         using var scope = scopeProvider.CreateScope(autoComplete: true);
         var row = await scope.Database.FirstOrDefaultAsync<AgentActivityConnectionDto>(
             Sql.Builder.Where("tenantId = @0 AND provider = @1", tenantId, provider));
-        return row is null ? null : (row.Status, row.ProtectedCredentialJson);
+        return row is null ? null : (row.Status, row.Scope, row.ProtectedCredentialJson);
     }
 
-    public async Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default)
+    public async Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string? providerScope, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         using var scope = scopeProvider.CreateScope();
         var db = scope.Database;
@@ -155,6 +155,7 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
                 TenantId = tenantId,
                 Provider = provider,
                 Status = status,
+                Scope = providerScope,
                 ProtectedCredentialJson = protectedCredentialJson,
                 ConnectedByMemberId = connectedByMemberId,
                 CreatedAtUtc = nowUtc,
@@ -164,6 +165,7 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
         else
         {
             existing.Status = status;
+            existing.Scope = providerScope;
             existing.ProtectedCredentialJson = protectedCredentialJson;
             existing.ConnectedByMemberId = connectedByMemberId;
             existing.LastError = null;

@@ -108,9 +108,9 @@ public sealed class StaffAgentActivityController(
     [RequireCapability(Capability.ManageIntegrations)]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("sync")]
-    public async Task<IActionResult> ConnectVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] string? apiKey, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> ConnectVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] string? apiKey, [FromForm] string? scope, CancellationToken cancellationToken = default)
     {
-        var result = await connectorService.ConnectAsync(tenantId, provider, apiKey, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        var result = await connectorService.ConnectAsync(tenantId, provider, apiKey, scope, await currentStaff.GetMemberIdAsync(), cancellationToken);
         return await ConnectorsPageAsync(tenantId, result, cancellationToken);
     }
 

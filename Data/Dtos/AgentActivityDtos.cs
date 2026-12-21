@@ -165,6 +165,11 @@ internal sealed class AgentActivityRunDto
     [NullSetting(NullSetting = NullSettings.Null)]
     public DateTime? CompletedUtc { get; set; }
 
+    [Column("model")]
+    [Length(128)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? Model { get; set; }
+
     [Column("importKey")]
     public Guid ImportKey { get; set; }
 }
@@ -371,6 +376,11 @@ internal sealed class AgentActivityConnectionDto
     [Column("status")]
     [Length(32)]
     public string Status { get; set; } = null!;
+
+    [Column("scope")]
+    [Length(128)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? Scope { get; set; }
 
     [Column("protectedCredentialJson")]
     [SpecialDbType(SpecialDbTypes.NVARCHARMAX)]
