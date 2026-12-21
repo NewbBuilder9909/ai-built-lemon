@@ -1,0 +1,125 @@
+@using ProgrammePulse.Controllers
+@using ProgrammePulse.Models.AgentActivity
+@model AgentActivityConnectorsPageModel
+@{
+    var byProvider = Model.Connections.ToDictionary(c => c.Provider, StringComparer.OrdinalIgnoreCase);
+    string When(DateTime? d) => d is null ? "Never" : d.Value.ToString("d MMM yyyy HH:mm") + " UTC";
+}
+
+<p>
+    <a href="/staffops/agent-activity">← Agent activity</a> ·
+    <a href="/staffops/agent-activity/import">Import files &amp; local logs</a>
+</p>
+
+@if (Model.Feedback is not null)
+{
+    <div class="ops-banner @(Model.Feedback.Succeeded ? "ops-banner--info" : "ops-banner--error")" role="@(Model.Feedback.Succeeded ? "status" : "alert")">
+        <strong>@Model.Feedback.Message</strong>
+        @if (Model.Feedback.Notes.Count > 0)
+        {
+            <ul>
+                @foreach (var note in Model.Feedback.Notes)
+                {
+                    <li>@note</li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+<section class="ops-panel">
+    <h2 class="ops-panel__heading">AI vendor connectors</h2>
+    <p>
+        Connect read-only organisation or account API keys for vendors that expose usage and cost endpoints.
+        Keys are verified against the vendor before saving, encrypted per organisation, never logged, and deleted when you disconnect.
+        Prompts, transcripts and code are never fetched or stored.
+    </p>
+    <p class="ops-empty-state">
+        Note on MCP: neither Claude nor Cursor exposes an MCP server for exporting team usage, runs or spend.
+        Direct vendor Admin APIs are used here, alongside local session log and billing CSV imports on the <a href="/staffops/agent-activity/import">Import page</a>.
+    </p>
+</section>
+
+@foreach (var p in Model.Providers)
+{
+    byProvider.TryGetValue(p.Id, out var conn);
+    var isActive = conn is not null && string.Equals(conn.Status, AgentActivityConnectionStatus.Active, StringComparison.OrdinalIgnoreCase);
+    <section class="ops-panel" aria-label="@p.DisplayName connector">
+        <h3 class="ops-panel__heading">
+            @p.DisplayName
+            @if (!p.SupportsLiveApi)
+            {
+                <span class="ops-badge">File export only</span>
+            }
+            else if (isActive)
+            {
+                <span class="ops-badge ops-badge--ok">Connected</span>
+            }
+            else if (conn is not null && string.Equals(conn.Status, AgentActivityConnectionStatus.Error, StringComparison.OrdinalIgnoreCase))
+            {
+                <span class="ops-badge ops-badge--warn">Error</span>
+            }
+            else
+            {
+                <span class="ops-badge">Not connected</span>
+            }
+        </h3>
+        <p><strong>What it provides:</strong> @p.DataSummary</p>
+        <p class="ops-empty-state"><strong>Known gaps:</strong> @p.GapsSummary</p>
+        <p class="ops-empty-state"><strong>Key / source:</strong> @p.KeyKind · @p.ConsolePath</p>
+
+        @if (conn is not null)
+        {
+            <p class="ops-empty-state">
+                Last synced: @When(conn.LastSyncedAtUtc)
+                @if (!string.IsNullOrWhiteSpace(conn.LastSyncSummary))
+                {
+                    <text> — @conn.LastSyncSummary</text>
+                }
+            </p>
+            @if (!string.IsNullOrWhiteSpace(conn.LastError))
+            {
+                <p class="ops-banner ops-banner--error" role="alert">@conn.LastError</p>
+            }
+        }
+
+        @if (p.SupportsLiveApi)
+        {
+            if (isActive)
+            {
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;">
+                    <form method="post" action="/staffops/agent-activity/connectors/@p.Id/sync" style="display:inline-flex;gap:0.5rem;align-items:center;">
+                        @Html.AntiForgeryToken()
+                        <label for="days-@p.Id">Lookback</label>
+                        <select id="days-@p.Id" name="lookbackDays">
+                            <option value="1">1 day</option>
+                            <option value="7" selected>7 days</option>
+                            <option value="14">14 days</option>
+                            <option value="31">31 days</option>
+                        </select>
+                        <button type="submit" class="ops-button">Sync now</button>
+                    </form>
+                    <form method="post" action="/staffops/agent-activity/connectors/@p.Id/disconnect" style="display:inline;">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="ops-button ops-button--secondary">Disconnect</button>
+                    </form>
+                </div>
+            }
+            else
+            {
+                <form method="post" action="/staffops/agent-activity/connectors/@p.Id/connect">
+                    @Html.AntiForgeryToken()
+                    <p>
+                        <label for="key-@p.Id">@p.KeyKind</label><br />
+                        <input type="password" id="key-@p.Id" name="apiKey" autocomplete="off" style="min-width:22rem;" required />
+                    </p>
+                    <button type="submit" class="ops-button">Verify and connect</button>
+                </form>
+            }
+        }
+        else
+        {
+            <p><a class="ops-button ops-button--secondary" href="/staffops/agent-activity/import">Import export file</a></p>
+        }
+    </section>
+}

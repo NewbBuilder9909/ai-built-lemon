@@ -11,6 +11,7 @@ GET  /staffops/admin/create | caps: ManageStaff | tenant: yes | antiforgery: no 
 GET  /staffops/admin/{staffKey:guid} | caps: ManageStaff | tenant: yes | antiforgery: no | module: -
 GET  /staffops/admin/{staffKey:guid}/export | caps: ManageStaff | tenant: yes | antiforgery: no | module: -
 GET  /staffops/agent-activity | caps: ViewDeliveryReporting | tenant: yes | antiforgery: no | module: agent-activity
+GET  /staffops/agent-activity/connectors | caps: ManageIntegrations | tenant: yes | antiforgery: no | module: agent-activity
 GET  /staffops/agent-activity/import | caps: ManageIntegrations | tenant: yes | antiforgery: no | module: agent-activity
 GET  /staffops/agent-activity/import/demo | caps: ManageIntegrations | tenant: yes | antiforgery: no | module: agent-activity
 GET  /staffops/approvals | caps: ApproveLeave | tenant: yes | antiforgery: no | module: self-service
@@ -108,6 +109,9 @@ POST /staffops/admin/{staffKey:guid}/rate | caps: ManageStaff | tenant: yes | an
 POST /staffops/admin/{staffKey:guid}/roles | caps: ManageStaff | tenant: yes | antiforgery: yes | module: -
 POST /staffops/admin/{staffKey:guid}/unlock | caps: ManageStaff | tenant: yes | antiforgery: yes | module: -
 POST /staffops/admin/{staffKey:guid}/work-hours | caps: ManageStaff | tenant: yes | antiforgery: yes | module: -
+POST /staffops/agent-activity/connectors/{provider}/connect | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: agent-activity
+POST /staffops/agent-activity/connectors/{provider}/disconnect | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: agent-activity
+POST /staffops/agent-activity/connectors/{provider}/sync | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: agent-activity
 POST /staffops/agent-activity/import | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: agent-activity
 POST /staffops/agent-activity/import/demo | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: agent-activity
 POST /staffops/approvals/{requestId:guid}/approve | caps: ApproveLeave | tenant: yes | antiforgery: yes | module: self-service

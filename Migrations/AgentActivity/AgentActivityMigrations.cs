@@ -15,7 +15,8 @@ public sealed class AgentActivityMigrationPlan : MigrationPlan
     public AgentActivityMigrationPlan() : base("AgentActivity")
     {
         From(string.Empty)
-            .To<AddAgentActivityTables>("2026-12-agentactivity-01");
+            .To<AddAgentActivityTables>("2026-12-agentactivity-01")
+            .To<AddAgentActivityConnectionsTable>("2026-12-agentactivity-02");
     }
 }
 
@@ -62,6 +63,24 @@ public sealed class AddAgentActivityTables(IMigrationContext context) : AsyncMig
         Database.Execute(
             $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{indexName}' AND object_id = OBJECT_ID('[{table}]')) " +
             $"CREATE NONCLUSTERED INDEX [{indexName}] ON [{table}] {columns}");
+}
+
+/// <summary>Creates the per-tenant vendor connector table. Idempotent.</summary>
+public sealed class AddAgentActivityConnectionsTable(IMigrationContext context) : AsyncMigrationBase(context)
+{
+    protected override Task MigrateAsync()
+    {
+        if (!SqlSyntax.DoesTableExist(Database, AgentActivityConnectionDto.TableName))
+        {
+            Create.Table<AgentActivityConnectionDto>().Do();
+        }
+
+        Database.Execute(
+            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_AgentActivity_Connection_tenant_provider' AND object_id = OBJECT_ID('[{AgentActivityConnectionDto.TableName}]')) " +
+            $"CREATE UNIQUE NONCLUSTERED INDEX [UX_AgentActivity_Connection_tenant_provider] ON [{AgentActivityConnectionDto.TableName}] ([tenantId], [provider])");
+
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class AgentActivityMigrationStartupHandler(

@@ -1,7 +1,7 @@
 @using ProgrammePulse.Models.AgentActivity
 @model AgentActivityImportResult?
 
-<p><a href="/staffops/agent-activity">← Agent activity</a></p>
+<p><a href="/staffops/agent-activity">← Agent activity</a> · <a href="/staffops/agent-activity/connectors">Vendor connectors</a></p>
 
 @if (Model is not null)
 {
@@ -38,7 +38,7 @@
         Upload a JSON export of AI agent runs. The file follows the shape of the offline agent delivery fixture:
         <code>workItems</code>, <code>runs</code> (each marked <code>actorType</code> agent or human), <code>artifacts</code> and <code>decisions</code>,
         optionally with <code>interactions</code> (kind, order and time only) and <code>costs</code> (tokens or money, only where the tool reports them).
-        No credentials or connection to an agent vendor are needed.
+        Also supports local session logs (<code>.jsonl</code> from Claude Code or OpenAI Codex CLI — prompts and message bodies are dropped on import) and billing CSV exports (<code>.csv</code> from Google Cloud Billing for Gemini or DeepSeek Platform). No credentials are needed for file imports.
     </p>
     <p>
         Only those fields are stored. Prompts, transcripts and output text are dropped on import, even if the file contains them.
@@ -48,8 +48,8 @@
     <form method="post" action="/staffops/agent-activity/import" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <p>
-            <label for="agent-activity-file">JSON file (up to 5 MB)</label><br />
-            <input type="file" id="agent-activity-file" name="file" accept=".json,application/json" required />
+            <label for="agent-activity-file">JSON, JSONL or CSV file (up to 5 MB)</label><br />
+            <input type="file" id="agent-activity-file" name="file" accept=".json,.jsonl,.csv,application/json,text/csv" required />
         </p>
         <button type="submit" class="ops-button">Import</button>
     </form>

@@ -4,15 +4,15 @@ namespace ProgrammePulse.Services.AgentActivity;
 
 public interface IAgentActivityImportService
 {
-    Task<AgentActivityImportResult> ImportAsync(Guid tenantId, string json, string fileName, int? memberId, CancellationToken cancellationToken = default);
+    Task<AgentActivityImportResult> ImportAsync(Guid tenantId, string content, string fileName, int? memberId, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Parses, checks and stores one agent activity export for the signed-in tenant.</summary>
+/// <summary>Parses, checks and stores one agent activity export (JSON, session JSONL or billing CSV) for the signed-in tenant.</summary>
 public sealed class AgentActivityImportService(IAgentActivityRepository repository, TimeProvider clock) : IAgentActivityImportService
 {
-    public async Task<AgentActivityImportResult> ImportAsync(Guid tenantId, string json, string fileName, int? memberId, CancellationToken cancellationToken = default)
+    public async Task<AgentActivityImportResult> ImportAsync(Guid tenantId, string content, string fileName, int? memberId, CancellationToken cancellationToken = default)
     {
-        var parsed = AgentActivityParser.Parse(json);
+        var parsed = AgentActivityVendorImportParser.ParseAuto(content, fileName);
         if (!parsed.IsValid)
         {
             return new AgentActivityImportResult(false, "Nothing was imported.", parsed.Errors, []);

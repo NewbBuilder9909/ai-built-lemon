@@ -29,12 +29,15 @@ namespace ProgrammePulse.Controllers;
 public sealed class StaffAgentActivityController(
     IAgentActivityQueryService query,
     IAgentActivityImportService importService,
+    IAgentActivityConnectorService connectorService,
     IStaffAuthorizationService authorization,
     ICurrentStaff currentStaff) : Controller
 {
     public const long MaxUploadBytes = 5 * 1024 * 1024;
     private const string IndexView = "~/Views/StaffOps/AgentActivity/Index.cshtml";
     private const string ImportView = "~/Views/StaffOps/AgentActivity/Import.cshtml";
+    private const string ConnectorsView = "~/Views/StaffOps/AgentActivity/Connectors.cshtml";
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase) { ".json", ".jsonl", ".csv" };
 
     [HttpGet("")]
     [RequireCapability(Capability.ViewDeliveryReporting)]
@@ -65,11 +68,11 @@ public sealed class StaffAgentActivityController(
     public async Task<IActionResult> Upload([CurrentTenant] Guid tenantId, IFormFile? file, CancellationToken cancellationToken = default)
     {
         if (file is null || file.Length == 0)
-            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Choose a JSON file to upload."], []));
+            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Choose a .json, .jsonl or .csv file to upload."], []));
         if (file.Length > MaxUploadBytes)
             return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", [$"The file is larger than {MaxUploadBytes / (1024 * 1024)} MB."], []));
-        if (!string.Equals(Path.GetExtension(file.FileName), ".json", StringComparison.OrdinalIgnoreCase))
-            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Upload a .json file."], []));
+        if (!AllowedExtensions.Contains(Path.GetExtension(file.FileName)))
+            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Upload a .json, .jsonl or .csv file."], []));
 
         string text;
         try
@@ -96,6 +99,47 @@ public sealed class StaffAgentActivityController(
         return ImportPage(result);
     }
 
+    [HttpGet("connectors")]
+    [RequireCapability(Capability.ManageIntegrations)]
+    public async Task<IActionResult> Connectors([CurrentTenant] Guid tenantId, CancellationToken cancellationToken = default) =>
+        await ConnectorsPageAsync(tenantId, null, cancellationToken);
+
+    [HttpPost("connectors/{provider}/connect")]
+    [RequireCapability(Capability.ManageIntegrations)]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("sync")]
+    public async Task<IActionResult> ConnectVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] string? apiKey, CancellationToken cancellationToken = default)
+    {
+        var result = await connectorService.ConnectAsync(tenantId, provider, apiKey, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        return await ConnectorsPageAsync(tenantId, result, cancellationToken);
+    }
+
+    [HttpPost("connectors/{provider}/sync")]
+    [RequireCapability(Capability.ManageIntegrations)]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("sync")]
+    public async Task<IActionResult> SyncVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] int lookbackDays = 7, CancellationToken cancellationToken = default)
+    {
+        var result = await connectorService.SyncAsync(tenantId, provider, lookbackDays, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        return await ConnectorsPageAsync(tenantId, result, cancellationToken);
+    }
+
+    [HttpPost("connectors/{provider}/disconnect")]
+    [RequireCapability(Capability.ManageIntegrations)]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisconnectVendor([CurrentTenant] Guid tenantId, string provider, CancellationToken cancellationToken = default)
+    {
+        var result = await connectorService.DisconnectAsync(tenantId, provider, cancellationToken);
+        return await ConnectorsPageAsync(tenantId, result, cancellationToken);
+    }
+
+    private async Task<IActionResult> ConnectorsPageAsync(Guid tenantId, AgentActivityConnectorActionResult? feedback, CancellationToken cancellationToken)
+    {
+        var connections = await connectorService.ListConnectionsAsync(tenantId, cancellationToken);
+        ViewData["Title"] = "Agent activity connectors";
+        return View(ConnectorsView, new AgentActivityConnectorsPageModel(AgentActivityProviders.All, connections, feedback));
+    }
+
     private IActionResult ImportPage(AgentActivityImportResult? result)
     {
         ViewData["Title"] = "Import agent activity";
@@ -104,3 +148,8 @@ public sealed class StaffAgentActivityController(
 }
 
 public sealed record AgentActivityPageModel(AgentActivityReport Report, bool IncludeCost, bool CanImport);
+
+public sealed record AgentActivityConnectorsPageModel(
+    IReadOnlyList<AgentActivityProviderDescriptor> Providers,
+    IReadOnlyList<AgentActivityConnectionSummary> Connections,
+    AgentActivityConnectorActionResult? Feedback);

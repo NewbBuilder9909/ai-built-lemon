@@ -341,3 +341,63 @@ internal sealed class AgentActivityDecisionDto
     [Column("importKey")]
     public Guid ImportKey { get; set; }
 }
+
+/// <summary>
+/// Per-tenant connector configuration for an AI agent vendor. Stores only the
+/// DataProtection-encrypted credential and sync status; never plaintext keys.
+/// Unique on (tenantId, provider).
+/// </summary>
+[TableName(TableName)]
+[ExplicitColumns]
+internal sealed class AgentActivityConnectionDto
+{
+    public const string TableName = "AgentActivity_Connection";
+
+    [Column("id")]
+    [PrimaryKeyColumn(AutoIncrement = true)]
+    public int Id { get; set; }
+
+    [Column("connectionKey")]
+    [Index(IndexTypes.UniqueNonClustered)]
+    public Guid ConnectionKey { get; set; }
+
+    [Column("tenantId")]
+    public Guid TenantId { get; set; }
+
+    [Column("provider")]
+    [Length(64)]
+    public string Provider { get; set; } = null!;
+
+    [Column("status")]
+    [Length(32)]
+    public string Status { get; set; } = null!;
+
+    [Column("protectedCredentialJson")]
+    [SpecialDbType(SpecialDbTypes.NVARCHARMAX)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? ProtectedCredentialJson { get; set; }
+
+    [Column("lastSyncedAtUtc")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public DateTime? LastSyncedAtUtc { get; set; }
+
+    [Column("lastSyncSummary")]
+    [Length(512)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? LastSyncSummary { get; set; }
+
+    [Column("lastError")]
+    [Length(512)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? LastError { get; set; }
+
+    [Column("connectedByMemberId")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public int? ConnectedByMemberId { get; set; }
+
+    [Column("createdAtUtc")]
+    public DateTime CreatedAtUtc { get; set; }
+
+    [Column("updatedAtUtc")]
+    public DateTime UpdatedAtUtc { get; set; }
+}

@@ -77,6 +77,52 @@ public sealed class AgentActivityIntegrationTests(ProgrammePulseWebApplicationFa
         Assert.DoesNotContain("R-02", otherHtml);
     }
 
+
+    [Fact]
+    public async Task Connectors_page_is_admin_only_and_vendor_exports_import_with_tenant_isolation()
+    {
+        if (!ProgrammePulseWebApplicationFactory.HasDatabaseOrFail(NotProduced, output)) return;
+
+        var tenant = await CreateTenantAsync(switchOn: true);
+        var admin = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.TenantAdmin, tenant));
+        var connectorsResp = await admin.GetAsync("/staffops/agent-activity/connectors");
+        Assert.Equal(HttpStatusCode.OK, connectorsResp.StatusCode);
+        var connectorsHtml = WebUtility.HtmlDecode(await connectorsResp.Content.ReadAsStringAsync());
+        Assert.Contains("Anthropic / Claude", connectorsHtml);
+        Assert.Contains("Cursor", connectorsHtml);
+        Assert.Contains("OpenAI / ChatGPT / Codex", connectorsHtml);
+        Assert.Contains("DeepSeek", connectorsHtml);
+        Assert.Contains("Google Gemini", connectorsHtml);
+
+        var lead = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.ProjectManager, tenant));
+        var leadConnectors = await lead.GetAsync("/staffops/agent-activity/connectors");
+        Assert.Equal(HttpStatusCode.Redirect, leadConnectors.StatusCode);
+        Assert.Contains("AccessDenied", leadConnectors.Headers.Location!.ToString());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var import = scope.ServiceProvider.GetRequiredService<IAgentActivityImportService>();
+            const string geminiCsv = "Service description,SKU description,Usage start time,Project ID,Cost,Currency\nVertex AI,Gemini 2.5 Pro Input Tokens,2026-12-20T00:00:00Z,northstar-ai,4.20,GBP\n";
+            var res = await import.ImportAsync(tenant, geminiCsv, "gcp-billing.csv", null);
+            Assert.True(res.Imported, string.Join("; ", res.Errors));
+
+            const string claudeJsonl = "{\"sessionId\":\"cc-int-1\",\"type\":\"assistant\",\"timestamp\":\"2026-12-20T09:00:00Z\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"content\":\"NEVER STORE\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":250}}}\n";
+            var res2 = await import.ImportAsync(tenant, claudeJsonl, "claude.jsonl", null);
+            Assert.True(res2.Imported, string.Join("; ", res2.Errors));
+        }
+
+        var pageHtml = WebUtility.HtmlDecode(await (await admin.GetAsync("/staffops/agent-activity")).Content.ReadAsStringAsync());
+        Assert.Contains("Google Gemini", pageHtml);
+        Assert.Contains("Claude Code", pageHtml);
+        Assert.Contains("4.20 GBP", pageHtml);
+        Assert.DoesNotContain("NEVER STORE", pageHtml);
+
+        var other = await CreateTenantAsync(switchOn: true);
+        var otherAdmin = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.TenantAdmin, other));
+        var otherHtml = await (await otherAdmin.GetAsync("/staffops/agent-activity")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Google Gemini", otherHtml);
+    }
+
     private async Task<Guid> CreateTenantAsync(bool switchOn)
     {
         var key = Guid.NewGuid();

@@ -14,6 +14,10 @@ public static class OutboundEndpointPolicy
             "Jira" => ("api.atlassian.com", "/ex/jira"),
             "Tempo" => ("api.tempo.io", "/4/worklogs"),
             "TempoAudit" => ("api.tempo.io", "/audit/1/events/deleted/types/worklog"),
+            "Anthropic" => ("api.anthropic.com", "/v1/organizations"),
+            "Cursor" => ("api.cursor.com", "/teams"),
+            "OpenAI" => ("api.openai.com", "/v1/organization"),
+            "DeepSeek" => ("api.deepseek.com", "/user/balance"),
             _ => ("", "")
         };
         return host.Length > 0 && uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase)

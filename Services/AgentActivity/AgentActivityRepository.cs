@@ -9,6 +9,16 @@ public interface IAgentActivityRepository
 {
     Task SaveImportAsync(Guid tenantId, Guid importKey, string fileName, AgentActivityDocument document, int? memberId, DateTime nowUtc, CancellationToken cancellationToken = default);
     Task<AgentActivityData> ReadAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AgentActivityConnectionSummary>> ListConnectionsAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    Task<(string Status, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default);
+
+    Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default);
+
+    Task<bool> DisconnectConnectionAsync(Guid tenantId, string provider, DateTime nowUtc, CancellationToken cancellationToken = default);
+
+    Task RecordSyncOutcomeAsync(Guid tenantId, string provider, string status, string? summary, string? error, DateTime nowUtc, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -114,7 +124,100 @@ public sealed class AgentActivityRepository(IScopeProvider scopeProvider) : IAge
     private static Task<TDto?> Find<TDto>(IDatabase db, Guid tenantId, string externalId) where TDto : class =>
         db.FirstOrDefaultAsync<TDto>(Sql.Builder.Where("tenantId = @0 AND externalId = @1", tenantId, externalId));
 
-    private static async Task Save<TDto>(IDatabase db, TDto dto, int id)
+    public async Task<IReadOnlyList<AgentActivityConnectionSummary>> ListConnectionsAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeProvider.CreateScope(autoComplete: true);
+        var rows = await scope.Database.FetchAsync<AgentActivityConnectionDto>(
+            Sql.Builder.Where("tenantId = @0", tenantId).OrderBy("provider"), cancellationToken);
+        return rows.Select(r => new AgentActivityConnectionSummary(
+            r.ConnectionKey, r.Provider, r.Status, r.LastSyncedAtUtc, r.LastSyncSummary, r.LastError, r.UpdatedAtUtc)).ToList();
+    }
+
+    public async Task<(string Status, string? ProtectedCredentialJson)?> GetConnectionSecretAsync(Guid tenantId, string provider, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeProvider.CreateScope(autoComplete: true);
+        var row = await scope.Database.FirstOrDefaultAsync<AgentActivityConnectionDto>(
+            Sql.Builder.Where("tenantId = @0 AND provider = @1", tenantId, provider));
+        return row is null ? null : (row.Status, row.ProtectedCredentialJson);
+    }
+
+    public async Task UpsertConnectionAsync(Guid tenantId, string provider, string status, string protectedCredentialJson, int? connectedByMemberId, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeProvider.CreateScope();
+        var db = scope.Database;
+        var existing = await db.FirstOrDefaultAsync<AgentActivityConnectionDto>(
+            Sql.Builder.Where("tenantId = @0 AND provider = @1", tenantId, provider));
+        if (existing is null)
+        {
+            await db.InsertAsync(new AgentActivityConnectionDto
+            {
+                ConnectionKey = Guid.NewGuid(),
+                TenantId = tenantId,
+                Provider = provider,
+                Status = status,
+                ProtectedCredentialJson = protectedCredentialJson,
+                ConnectedByMemberId = connectedByMemberId,
+                CreatedAtUtc = nowUtc,
+                UpdatedAtUtc = nowUtc
+            });
+        }
+        else
+        {
+            existing.Status = status;
+            existing.ProtectedCredentialJson = protectedCredentialJson;
+            existing.ConnectedByMemberId = connectedByMemberId;
+            existing.LastError = null;
+            existing.UpdatedAtUtc = nowUtc;
+            await db.UpdateAsync(existing);
+        }
+
+        scope.Complete();
+    }
+
+    public async Task<bool> DisconnectConnectionAsync(Guid tenantId, string provider, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeProvider.CreateScope();
+        var db = scope.Database;
+        var existing = await db.FirstOrDefaultAsync<AgentActivityConnectionDto>(
+            Sql.Builder.Where("tenantId = @0 AND provider = @1", tenantId, provider));
+        if (existing is null)
+        {
+            scope.Complete();
+            return false;
+        }
+
+        existing.Status = AgentActivityConnectionStatus.Disconnected;
+        existing.ProtectedCredentialJson = null;
+        existing.LastError = null;
+        existing.UpdatedAtUtc = nowUtc;
+        await db.UpdateAsync(existing);
+        scope.Complete();
+        return true;
+    }
+
+    public async Task RecordSyncOutcomeAsync(Guid tenantId, string provider, string status, string? summary, string? error, DateTime nowUtc, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeProvider.CreateScope();
+        var db = scope.Database;
+        var existing = await db.FirstOrDefaultAsync<AgentActivityConnectionDto>(
+            Sql.Builder.Where("tenantId = @0 AND provider = @1", tenantId, provider));
+        if (existing is not null)
+        {
+            existing.Status = status;
+            if (summary is not null)
+            {
+                existing.LastSyncedAtUtc = nowUtc;
+                existing.LastSyncSummary = summary.Length > 512 ? summary[..512] : summary;
+            }
+            existing.LastError = error is null ? null : (error.Length > 512 ? error[..512] : error);
+            existing.UpdatedAtUtc = nowUtc;
+            await db.UpdateAsync(existing);
+        }
+
+        scope.Complete();
+    }
+
+    private static async Task Save<TDto>(IDatabase db, TDto dto, int id) where TDto : notnull
     {
         if (id == 0) await db.InsertAsync(dto);
         else await db.UpdateAsync(dto);
