@@ -70,7 +70,8 @@
     var executiveOn = on.Contains(ProductModules.ExecutiveReview) && ExecutiveReviewOptions.Value.Enabled;
     var canExecutiveReview = executiveOn && canReview;
     var canMarketSettings = executiveOn && canManageStaff;
-    var hasModules = canReporting || canLoad || canCalibration || canContracts || canSkillCoverage || canCoveragePlan
+    var canAgentActivity = on.Contains(ProductModules.AgentActivity) && canReview;
+    var hasModules = canAgentActivity || canReporting || canLoad || canCalibration || canContracts || canSkillCoverage || canCoveragePlan
         || canOwnSkills || canEvidenceSources || canServiceHealth || canOwnWork || canOwnProfile || canApproveLeave
         || canExecutiveReview || canMarketSettings;
     // The search page has its own form, so the top-bar box would only repeat it.
@@ -186,6 +187,10 @@
                             @if (canEvidenceSources)
                             {
                                 <li><a class="@Css(Is("StaffEvidenceConnection", "StaffAzureDevOpsEvidence", "StaffContributionExamples"))" asp-controller="StaffEvidenceConnection" asp-action="Index">@Localizer["Evidence Sources"]</a></li>
+                            }
+                            @if (canAgentActivity)
+                            {
+                                <li><a class="@Css(Is("StaffAgentActivity"))" href="/staffops/agent-activity">Agent activity</a></li>
                             }
                             @if (canServiceHealth)
                             {

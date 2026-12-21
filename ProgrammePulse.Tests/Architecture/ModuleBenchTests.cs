@@ -57,6 +57,7 @@ public class ModuleBenchTests
         [typeof(StaffExecutiveReviewController)] = ProductModules.ExecutiveReview,
         [typeof(StaffExecutiveDecisionController)] = ProductModules.ExecutiveReview,
         [typeof(StaffExecutiveDataController)] = ProductModules.ExecutiveReview,
+        [typeof(StaffAgentActivityController)] = ProductModules.AgentActivity,
     };
 
     private static IEnumerable<Type> StaffControllers() =>

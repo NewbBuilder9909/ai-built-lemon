@@ -1,0 +1,330 @@
+@using ProgrammePulse.Controllers
+@using ProgrammePulse.Models.ViewModels
+@using ProgrammePulse.Services.AgentActivity
+@model AgentActivityPageModel
+@{
+    var report = Model.Report;
+    var cost = Model.IncludeCost;
+
+    string Money(IReadOnlyList<(decimal Amount, string Currency)> amounts) =>
+        amounts.Count == 0 ? "Unknown" : string.Join(" + ", amounts.Select(a => $"{a.Amount:0.00} {a.Currency}"));
+    string Tokens(long? t) => t is null ? "Unknown" : t.Value.ToString("N0");
+    string When(DateTime? d) => d is null ? "Unknown" : d.Value.ToString("d MMM yyyy HH:mm") + " UTC";
+    string Duration(TimeSpan? d) => d is null ? "Unknown" : d.Value.TotalHours >= 1 ? $"{(int)d.Value.TotalHours} h {d.Value.Minutes} min" : $"{(int)d.Value.TotalMinutes} min";
+    string Outcome(AgentRunOutcome o) => o switch
+    {
+        AgentRunOutcome.ReviewedAndMerged => "Reviewed and merged",
+        AgentRunOutcome.MergedWithoutReview => "Merged, no review recorded",
+        AgentRunOutcome.ChangeNotMerged => "Change recorded, not merged",
+        _ => "No change recorded"
+    };
+    string WorkItem(AgentRunRow r) => r.Run.WorkItemExternalId is null
+        ? "Not linked"
+        : r.WorkItem is not null
+            ? $"{r.WorkItem.SourceExternalId ?? r.WorkItem.ExternalId}{(r.WorkItem.Title is null ? "" : " · " + r.WorkItem.Title)}"
+            : $"{r.Run.WorkItemExternalId} (not in imported work items)";
+
+    var reviewedMerged = report.AgentRuns.Count(r => r.Outcome == AgentRunOutcome.ReviewedAndMerged);
+    var unreviewedMerged = report.AgentRuns.Count(r => r.Outcome == AgentRunOutcome.MergedWithoutReview);
+    var cards = new List<KpiCardViewModel>
+    {
+        new("Agent runs", report.AgentRuns.Count.ToString()),
+        new("Linked to a work item", (report.AgentRuns.Count - report.UnlinkedRuns.Count).ToString(), $"of {report.AgentRuns.Count}"),
+        new("Reviewed and merged", reviewedMerged.ToString()),
+        new("Merged, no review recorded", unreviewedMerged.ToString()),
+    };
+    if (cost)
+    {
+        cards.Add(new KpiCardViewModel("Reported agent cost", Money(report.TotalCosts), $"{report.AgentRunsWithCost} of {report.AgentRuns.Count} runs have a cost"));
+        cards.Add(new KpiCardViewModel("Reported tokens", Tokens(report.TotalTokens)));
+    }
+}
+
+<p class="ops-banner ops-banner--info" role="note">
+    <strong>Proof of concept.</strong> This page shows what imported agent activity exports say: which AI tools ran which tasks,
+    what they cost where the source reports it, and what happened to the changes they produced.
+    AI agents are shown as tools, never as staff, and nothing here is attributed to a person or used as a measure of anyone's performance.
+    A run is linked to a work item only when the export states the link. Where the source reported nothing, the value is <em>unknown</em>, not zero.
+</p>
+
+@if (!report.HasData)
+{
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">No agent activity imported yet</h2>
+        <p class="ops-empty-state">
+            Nothing has been imported for this organisation, so there is nothing to show. That is a gap in the data, not evidence that no agents were used.
+            @if (Model.CanImport)
+            {
+                <text>Import an export on the <a href="/staffops/agent-activity/import">agent activity import</a> page, or load the fictional demo there.</text>
+            }
+        </p>
+    </section>
+}
+else
+{
+    <section class="ops-panel" aria-label="Agent activity summary">
+        <h2 class="ops-panel__heading">Summary</h2>
+        <p class="ops-empty-state">
+            @report.Imports.Count import@(report.Imports.Count == 1 ? "" : "s"), the latest on @When(report.Imports[0].ImportedAtUtc).
+            @if (report.HumanRuns.Count > 0)
+            {
+                <text>The exports also record @report.HumanRuns.Count run@(report.HumanRuns.Count == 1 ? "" : "s") by people, which are not shown as agent activity.</text>
+            }
+            @if (!report.InteractionsReported)
+            {
+                <text>No import included interactions, so interaction counts are unknown.</text>
+            }
+            @if (cost && !report.CostsReported)
+            {
+                <text>No import included costs, so costs are unknown.</text>
+            }
+            @if (!cost)
+            {
+                <text>Cost figures are shown only to an Admin.</text>
+            }
+        </p>
+        <section class="ops-kpi-row" aria-label="Agent activity figures">
+            @foreach (var card in cards)
+            {
+                <partial name="~/Views/OperationsHub/Partials/_KpiCard.cshtml" model="card" />
+            }
+        </section>
+        @if (Model.CanImport)
+        {
+            <p><a class="ops-button ops-button--secondary" href="/staffops/agent-activity/import">Import agent activity</a></p>
+        }
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">Evidence gaps</h2>
+        <p class="ops-empty-state">Gaps in what the exports show, in the same style as the Evidence Check. A gap is missing evidence, not a verdict on the work or on anyone.</p>
+        <div class="ops-table-scroll">
+            <table class="ops-table">
+                <caption class="ops-visually-hidden">Evidence gaps in the imported agent activity</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Gap</th>
+                        <th scope="col">Count</th>
+                        <th scope="col">Runs or costs</th>
+                        <th scope="col">Why it matters</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var gap in report.Gaps.Where(g => cost || !g.CostRelated))
+                {
+                    <tr>
+                        <th scope="row">@gap.Title</th>
+                        <td data-label="Count">@gap.Count of @gap.OutOf</td>
+                        <td data-label="Runs or costs">@(gap.Examples.Count == 0 ? "None" : string.Join("; ", gap.Examples))</td>
+                        <td data-label="Why it matters">@gap.WhyItMatters</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">By tool</h2>
+        <div class="ops-table-scroll">
+            <table class="ops-table">
+                <caption class="ops-visually-hidden">Agent runs grouped by tool</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Tool</th>
+                        <th scope="col">Runs</th>
+                        <th scope="col">Completed</th>
+                        <th scope="col">Linked to a work item</th>
+                        <th scope="col">Reviewed and merged</th>
+                        <th scope="col">Merged, no review recorded</th>
+                        @if (cost)
+                        {
+                            <th scope="col">Tokens</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var t in report.Tools)
+                {
+                    <tr>
+                        <th scope="row">@t.Tool</th>
+                        <td data-label="Runs">@t.Runs</td>
+                        <td data-label="Completed">@t.Completed</td>
+                        <td data-label="Linked to a work item">@t.Linked</td>
+                        <td data-label="Reviewed and merged">@t.ReviewedAndMerged</td>
+                        <td data-label="Merged, no review recorded">@t.MergedWithoutReview</td>
+                        @if (cost)
+                        {
+                            <td data-label="Tokens">@Tokens(t.Tokens)</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">By work item</h2>
+        <p class="ops-empty-state">Only work items an export links to an agent run, or records a cost against, appear here.</p>
+        @if (report.WorkItems.Count == 0)
+        {
+            <p class="ops-empty-state">No agent run is linked to a work item.</p>
+        }
+        else
+        {
+            <div class="ops-table-scroll">
+                <table class="ops-table">
+                    <caption class="ops-visually-hidden">Agent runs and reported cost by work item</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Work item</th>
+                            <th scope="col">Agent runs</th>
+                            <th scope="col">Tools</th>
+                            @if (cost)
+                            {
+                                <th scope="col">Tokens</th>
+                                <th scope="col">Cost</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var w in report.WorkItems)
+                    {
+                        <tr>
+                            <th scope="row">@w.Label</th>
+                            <td data-label="Agent runs">@w.AgentRuns</td>
+                            <td data-label="Tools">@w.Tools</td>
+                            @if (cost)
+                            {
+                                <td data-label="Tokens">@Tokens(w.Tokens)</td>
+                                <td data-label="Cost">@Money(w.Costs)</td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">Agent runs</h2>
+        <div class="ops-table-scroll">
+            <table class="ops-table">
+                <caption class="ops-visually-hidden">Every imported agent run, newest first</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Run</th>
+                        <th scope="col">Tool</th>
+                        <th scope="col">Work item</th>
+                        <th scope="col">Started</th>
+                        <th scope="col">Duration</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Interactions</th>
+                        <th scope="col">Changes</th>
+                        <th scope="col">Outcome</th>
+                        @if (cost)
+                        {
+                            <th scope="col">Tokens</th>
+                            <th scope="col">Cost</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in report.AgentRuns)
+                {
+                    <tr>
+                        <th scope="row">@r.Run.ExternalId</th>
+                        <td data-label="Tool">@r.Run.Tool</td>
+                        <td data-label="Work item">@WorkItem(r)</td>
+                        <td data-label="Started">@When(r.Run.StartedUtc)</td>
+                        <td data-label="Duration">@Duration(r.Duration)</td>
+                        <td data-label="Status">@(r.Run.Status ?? "Unknown")</td>
+                        <td data-label="Interactions">
+                            @if (r.Interactions is null)
+                            {
+                                <text>Unknown</text>
+                            }
+                            else
+                            {
+                                @r.Interactions
+                                @if (r.InteractionKinds.Length > 0)
+                                {
+                                    <br /><small>@r.InteractionKinds</small>
+                                }
+                            }
+                        </td>
+                        <td data-label="Changes">
+                            @if (r.Artifacts.Count == 0)
+                            {
+                                <text>None recorded</text>
+                            }
+                            else
+                            {
+                                @string.Join(", ", r.Artifacts.Select(a => $"{a.Kind ?? "change"} {a.ExternalId}"))
+                            }
+                        </td>
+                        <td data-label="Outcome">@Outcome(r.Outcome)</td>
+                        @if (cost)
+                        {
+                            <td data-label="Tokens">@(r.CostRecorded ? Tokens(r.Tokens) : "Unknown")</td>
+                            <td data-label="Cost">@(r.CostRecorded ? Money(r.Costs) : "Unknown")</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">Unlinked runs</h2>
+        @if (report.UnlinkedRuns.Count == 0)
+        {
+            <p class="ops-empty-state">Every agent run states the work item it served.</p>
+        }
+        else
+        {
+            <p class="ops-empty-state">These agent runs name no work item. They are listed as they are rather than matched to a work item by time or name.</p>
+            <ul>
+                @foreach (var r in report.UnlinkedRuns)
+                {
+                    <li>@r.Run.ExternalId · @r.Run.Tool · started @When(r.Run.StartedUtc) · @Outcome(r.Outcome)@(r.Artifacts.Count == 0 ? "" : " · " + string.Join(", ", r.Artifacts.Select(a => a.ExternalId)))</li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="ops-panel">
+        <h2 class="ops-panel__heading">Imports</h2>
+        <div class="ops-table-scroll">
+            <table class="ops-table">
+                <caption class="ops-visually-hidden">Agent activity imports, newest first</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Imported</th>
+                        <th scope="col">File</th>
+                        <th scope="col">Label in file</th>
+                        <th scope="col">Runs in file</th>
+                        <th scope="col">Interactions</th>
+                        <th scope="col">Costs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var i in report.Imports)
+                {
+                    <tr>
+                        <th scope="row">@When(i.ImportedAtUtc)</th>
+                        <td data-label="File">@i.FileName</td>
+                        <td data-label="Label in file">@(i.SourceTenantLabel ?? "None")</td>
+                        <td data-label="Runs in file">@i.RunCount</td>
+                        <td data-label="Interactions">@(i.HasInteractions ? "Included" : "Not included")</td>
+                        <td data-label="Costs">@(i.HasCosts ? "Included" : "Not included")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
