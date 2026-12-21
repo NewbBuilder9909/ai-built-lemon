@@ -33,7 +33,10 @@ public sealed record AgentCost(
     long? InputTokens,
     long? OutputTokens,
     decimal? Amount,
-    string? Currency);
+    string? Currency,
+    long? CachedTokens = null,
+    string? Workspace = null,
+    string? Source = null);
 
 public sealed record AgentArtifact(string ExternalId, string? RunExternalId, string? Kind, string? Reference);
 

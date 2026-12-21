@@ -16,20 +16,22 @@ namespace ProgrammePulse.Controllers;
 /// reaches the delivery work — linked only where the export states the link.
 ///
 /// Behind its own benched module, off until an Admin switches it on. Reading
-/// needs delivery reporting; importing needs the same Admin capability as any
-/// other data import. Cost (tokens and money) is read only for a role with
-/// ViewCommercials, which is Admin, the same rule as staff cost rates: for
-/// anyone else the cost figures are never put in the model.
+/// needs delivery reporting; importing and managing collector ingest tokens
+/// need the same Admin capability as any other integration. Cost (tokens and
+/// money) is read only for a role with ViewCommercials, which is Admin, the
+/// same rule as staff cost rates: for anyone else the cost figures are never
+/// put in the model.
 ///
-/// Agents are shown as tools. No run is attributed to a person, and tokens
-/// are never converted into hours.
+/// Vendor Admin API keys are never entered into or stored on AssayerHQ. Local
+/// collector scripts read vendor keys from the operator's OS secrets store and
+/// push normalised rows using a scoped, revocable write-only ingest token.
 /// </summary>
 [Route("staffops/agent-activity")]
 [RequireModule(ProductModules.AgentActivity)]
 public sealed class StaffAgentActivityController(
     IAgentActivityQueryService query,
     IAgentActivityImportService importService,
-    IAgentActivityConnectorService connectorService,
+    IAgentActivityIngestTokenService ingestTokens,
     IStaffAuthorizationService authorization,
     ICurrentStaff currentStaff) : Controller
 {
@@ -72,72 +74,44 @@ public sealed class StaffAgentActivityController(
         if (file.Length > MaxUploadBytes)
             return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", [$"The file is larger than {MaxUploadBytes / (1024 * 1024)} MB."], []));
         if (!AllowedExtensions.Contains(Path.GetExtension(file.FileName)))
-            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Upload a .json, .jsonl or .csv file."], []));
+            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["Only .json, .jsonl and .csv files are accepted."], []));
 
-        string text;
-        try
-        {
-            using var reader = new StreamReader(file.OpenReadStream(), new UTF8Encoding(false, throwOnInvalidBytes: true), detectEncodingFromByteOrderMarks: true);
-            text = await reader.ReadToEndAsync(cancellationToken);
-        }
-        catch (DecoderFallbackException)
-        {
-            return ImportPage(new AgentActivityImportResult(false, "Nothing was imported.", ["The file isn't UTF-8 text."], []));
-        }
-
-        var result = await importService.ImportAsync(tenantId, text, Path.GetFileName(file.FileName), await currentStaff.GetMemberIdAsync(), cancellationToken);
-        return ImportPage(result);
-    }
-
-    [HttpPost("import/demo")]
-    [RequireCapability(Capability.ManageIntegrations)]
-    [ValidateAntiForgeryToken]
-    [EnableRateLimiting("sync")]
-    public async Task<IActionResult> LoadDemo([CurrentTenant] Guid tenantId, CancellationToken cancellationToken = default)
-    {
-        var result = await importService.ImportAsync(tenantId, AgentActivityDemo.Json, AgentActivityDemo.FileName, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var content = await reader.ReadToEndAsync(cancellationToken);
+        var result = await importService.ImportAsync(tenantId, content, Path.GetFileName(file.FileName),
+            await currentStaff.GetMemberIdAsync(), cancellationToken);
         return ImportPage(result);
     }
 
     [HttpGet("connectors")]
     [RequireCapability(Capability.ManageIntegrations)]
-    public async Task<IActionResult> Connectors([CurrentTenant] Guid tenantId, CancellationToken cancellationToken = default) =>
-        await ConnectorsPageAsync(tenantId, null, cancellationToken);
+    public Task<IActionResult> Connectors([CurrentTenant] Guid tenantId, CancellationToken cancellationToken = default) =>
+        ConnectorsPageAsync(tenantId, null, cancellationToken);
 
-    [HttpPost("connectors/{provider}/connect")]
+    [HttpPost("connectors/tokens")]
     [RequireCapability(Capability.ManageIntegrations)]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("sync")]
-    public async Task<IActionResult> ConnectVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] string? apiKey, [FromForm] string? scope, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> CreateIngestToken([CurrentTenant] Guid tenantId, [FromForm] string? label, CancellationToken cancellationToken = default)
     {
-        var result = await connectorService.ConnectAsync(tenantId, provider, apiKey, scope, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        var result = await ingestTokens.CreateTokenAsync(tenantId, label ?? "", await currentStaff.GetMemberIdAsync(), cancellationToken);
         return await ConnectorsPageAsync(tenantId, result, cancellationToken);
     }
 
-    [HttpPost("connectors/{provider}/sync")]
+    [HttpPost("connectors/tokens/{tokenKey:guid}/revoke")]
     [RequireCapability(Capability.ManageIntegrations)]
     [ValidateAntiForgeryToken]
-    [EnableRateLimiting("sync")]
-    public async Task<IActionResult> SyncVendor([CurrentTenant] Guid tenantId, string provider, [FromForm] int lookbackDays = 7, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> RevokeIngestToken([CurrentTenant] Guid tenantId, Guid tokenKey, CancellationToken cancellationToken = default)
     {
-        var result = await connectorService.SyncAsync(tenantId, provider, lookbackDays, await currentStaff.GetMemberIdAsync(), cancellationToken);
+        var result = await ingestTokens.RevokeTokenAsync(tenantId, tokenKey, cancellationToken);
         return await ConnectorsPageAsync(tenantId, result, cancellationToken);
     }
 
-    [HttpPost("connectors/{provider}/disconnect")]
-    [RequireCapability(Capability.ManageIntegrations)]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DisconnectVendor([CurrentTenant] Guid tenantId, string provider, CancellationToken cancellationToken = default)
+    private async Task<IActionResult> ConnectorsPageAsync(Guid tenantId, AgentActivityIngestTokenActionResult? feedback, CancellationToken cancellationToken)
     {
-        var result = await connectorService.DisconnectAsync(tenantId, provider, cancellationToken);
-        return await ConnectorsPageAsync(tenantId, result, cancellationToken);
-    }
-
-    private async Task<IActionResult> ConnectorsPageAsync(Guid tenantId, AgentActivityConnectorActionResult? feedback, CancellationToken cancellationToken)
-    {
-        var connections = await connectorService.ListConnectionsAsync(tenantId, cancellationToken);
-        ViewData["Title"] = "Agent activity connectors";
-        return View(ConnectorsView, new AgentActivityConnectorsPageModel(AgentActivityProviders.All, connections, feedback));
+        var tokens = await ingestTokens.ListTokensAsync(tenantId, cancellationToken);
+        ViewData["Title"] = "Agent activity collector & ingest tokens";
+        return View(ConnectorsView, new AgentActivityConnectorsPageModel(CollectorVendors.All, tokens, feedback));
     }
 
     private IActionResult ImportPage(AgentActivityImportResult? result)
@@ -150,6 +124,6 @@ public sealed class StaffAgentActivityController(
 public sealed record AgentActivityPageModel(AgentActivityReport Report, bool IncludeCost, bool CanImport);
 
 public sealed record AgentActivityConnectorsPageModel(
-    IReadOnlyList<AgentActivityProviderDescriptor> Providers,
-    IReadOnlyList<AgentActivityConnectionSummary> Connections,
-    AgentActivityConnectorActionResult? Feedback);
+    IReadOnlyList<CollectorVendorDescriptor> Vendors,
+    IReadOnlyList<AgentActivityIngestTokenSummary> Tokens,
+    AgentActivityIngestTokenActionResult? Feedback);

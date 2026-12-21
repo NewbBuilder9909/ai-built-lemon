@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -158,7 +159,7 @@ public static class AgentActivityVendorImportParser
             interactions.Add(new AgentInteraction($"{runId}:m:{interactions.Count + 1}", runId, interactions.Count + 1, string.IsNullOrWhiteSpace(model) ? role : $"{role} ({model})", ts));
         }
 
-        var run = new AgentRun(runId, "OpenCode", "opencode-export", sessionId, "agent", "completed", null, started, completed, AgentActivityHttpHelpers.JoinDistinctModels(modelsSeen));
+        var run = new AgentRun(runId, "OpenCode", "opencode-export", sessionId, "agent", "completed", null, started, completed, JoinDistinctModels(modelsSeen));
         var costs = new List<AgentCost>();
         if (hasTokens || hasCost)
         {
@@ -330,7 +331,7 @@ public static class AgentActivityVendorImportParser
 
         foreach (var acc in sessions.Values)
         {
-            runs.Add(new AgentRun(acc.RunId, acc.Tool, "local-jsonl-log", acc.SessionId, "agent", "completed", null, acc.StartedUtc, acc.CompletedUtc, AgentActivityHttpHelpers.JoinDistinctModels(acc.Models)));
+            runs.Add(new AgentRun(acc.RunId, acc.Tool, "local-jsonl-log", acc.SessionId, "agent", "completed", null, acc.StartedUtc, acc.CompletedUtc, JoinDistinctModels(acc.Models)));
             interactions.AddRange(acc.Interactions);
             if (acc.HasTokens || acc.HasCost)
             {
@@ -428,7 +429,7 @@ public static class AgentActivityVendorImportParser
 
             var costVal = ParseDecimal(GetCell(r, costIdx));
             var currency = curIdx >= 0 && !string.IsNullOrWhiteSpace(GetCell(r, curIdx)) ? GetCell(r, curIdx).Trim().ToUpperInvariant() : "USD";
-            var slug = AgentActivityHttpHelpers.ShortHash($"{explicitModel ?? "unknown"}|{usageType}");
+            var slug = ShortHash($"{explicitModel ?? "unknown"}|{usageType}");
             var runId = $"bedrock:cur:{dayKey}:{slug}";
 
             runs.TryAdd(runId, new AgentRun(
@@ -509,7 +510,7 @@ public static class AgentActivityVendorImportParser
             var currency = currencyIdx >= 0 && !string.IsNullOrWhiteSpace(GetCell(r, currencyIdx)) ? GetCell(r, currencyIdx).Trim().ToUpperInvariant() : "USD";
             var explicitModel = sku.Contains("gemini", StringComparison.OrdinalIgnoreCase) ? sku[..Math.Min(sku.Length, 128)] : null;
 
-            var skuSlug = AgentActivityHttpHelpers.ShortHash($"{project}|{sku}");
+            var skuSlug = ShortHash($"{project}|{sku}");
             var runId = $"gemini:billing:{dayKey}:{skuSlug}";
             runs.TryAdd(runId, new AgentRun(runId, "Google Gemini", "gcp-billing-csv", string.IsNullOrWhiteSpace(sku) ? runId : sku[..Math.Min(sku.Length, 120)], "agent", "completed", null, dt, dt?.AddDays(1).AddSeconds(-1), explicitModel));
 
@@ -706,4 +707,23 @@ public static class AgentActivityVendorImportParser
     private static long? ParseLong(string s) => long.TryParse(s.Replace(",", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
     private static decimal? ParseDecimal(string s) => decimal.TryParse(s.Replace(",", "").Replace("$", "").Replace("£", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
     private static DateTime? TryParseUtc(string? s) => !string.IsNullOrWhiteSpace(s) && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt) ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : null;
+
+    private static string ShortHash(string value)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return Convert.ToHexString(bytes)[..8].ToLowerInvariant();
+    }
+
+    private static string? JoinDistinctModels(IEnumerable<string?> models)
+    {
+        var distinct = models
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Select(m => m!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(m => m, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (distinct.Count == 0) return null;
+        var joined = string.Join(", ", distinct);
+        return joined.Length > 128 ? joined[..128] : joined;
+    }
 }

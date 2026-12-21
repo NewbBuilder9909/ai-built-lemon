@@ -239,8 +239,8 @@ public static class AgentActivityReportBuilder
 
     private static long? SumTokens(IReadOnlyList<AgentCost> costs)
     {
-        var known = costs.Where(c => c.InputTokens is not null || c.OutputTokens is not null).ToList();
-        return known.Count == 0 ? null : known.Sum(c => (c.InputTokens ?? 0) + (c.OutputTokens ?? 0));
+        var known = costs.Where(c => c.InputTokens is not null || c.OutputTokens is not null || c.CachedTokens is not null).ToList();
+        return known.Count == 0 ? null : known.Sum(c => (c.InputTokens ?? 0) + (c.OutputTokens ?? 0) + (c.CachedTokens ?? 0));
     }
 
     private static IReadOnlyList<(decimal Amount, string Currency)> SumMoney(IReadOnlyList<AgentCost> costs) =>

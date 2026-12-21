@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ProgrammePulse.Models.Tenancy;
 using ProgrammePulse.Services.AgentActivity;
@@ -88,16 +91,13 @@ public sealed class AgentActivityIntegrationTests(ProgrammePulseWebApplicationFa
         var connectorsResp = await admin.GetAsync("/staffops/agent-activity/connectors");
         Assert.Equal(HttpStatusCode.OK, connectorsResp.StatusCode);
         var connectorsHtml = WebUtility.HtmlDecode(await connectorsResp.Content.ReadAsStringAsync());
+        Assert.Contains("Collector & ingest tokens", connectorsHtml);
         Assert.Contains("Anthropic / Claude", connectorsHtml);
-        Assert.Contains("Cursor", connectorsHtml);
         Assert.Contains("OpenAI / ChatGPT / Codex", connectorsHtml);
         Assert.Contains("DeepSeek", connectorsHtml);
         Assert.Contains("Google Gemini", connectorsHtml);
         Assert.Contains("Amazon Bedrock (incl. Amazon Ergo)", connectorsHtml);
-        Assert.Contains("GitHub Copilot", connectorsHtml);
-        Assert.Contains("OpenRouter", connectorsHtml);
-        Assert.Contains("xAI / Grok", connectorsHtml);
-        Assert.Contains("Windsurf (Codeium)", connectorsHtml);
+        Assert.DoesNotContain("name=\"apiKey\"", connectorsHtml);
 
         var lead = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.ProjectManager, tenant));
         var leadConnectors = await lead.GetAsync("/staffops/agent-activity/connectors");
@@ -132,6 +132,95 @@ public sealed class AgentActivityIntegrationTests(ProgrammePulseWebApplicationFa
         var otherAdmin = await PersonaSignIn.SignInAsync(factory, await PersonaAsync(NorthstarPersonas.TenantAdmin, other));
         var otherHtml = await (await otherAdmin.GetAsync("/staffops/agent-activity")).Content.ReadAsStringAsync();
         Assert.DoesNotContain("Google Gemini", otherHtml);
+    }
+
+    [Fact]
+    public async Task Write_only_ingest_token_pushes_idempotently_cannot_read_or_admin_and_stops_working_when_revoked()
+    {
+        if (!ProgrammePulseWebApplicationFactory.HasDatabaseOrFail(NotProduced, output)) return;
+
+        var tenant = await CreateTenantAsync(switchOn: true);
+        var otherTenant = await CreateTenantAsync(switchOn: true);
+
+        string rawToken;
+        Guid tokenKey;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var tokens = scope.ServiceProvider.GetRequiredService<IAgentActivityIngestTokenService>();
+            var created = await tokens.CreateTokenAsync(tenant, "CI local collector test", null);
+            Assert.True(created.Succeeded, created.Message);
+            rawToken = created.CreatedToken!.RawToken;
+            tokenKey = created.CreatedToken.TokenKey;
+        }
+
+        using var collectorClient = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        collectorClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rawToken);
+
+        // 1. Write-only ingest token CANNOT read /staffops/agent-activity or Admin connector routes.
+        var readAttempt = await collectorClient.GetAsync("/staffops/agent-activity");
+        Assert.NotEqual(HttpStatusCode.OK, readAttempt.StatusCode);
+        var adminAttempt = await collectorClient.GetAsync("/staffops/agent-activity/connectors");
+        Assert.NotEqual(HttpStatusCode.OK, adminAttempt.StatusCode);
+        var getIngestAttempt = await collectorClient.GetAsync("/api/agent-activity/ingest");
+        Assert.True(getIngestAttempt.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotFound, $"Unexpected status {(int)getIngestAttempt.StatusCode}");
+
+        // 2. Pushing normalised rows succeeds (200 OK).
+        const string payloadJson = """
+        {
+          "source": "anthropic-analytics-api",
+          "as_of_utc": "2026-12-21T00:00:00Z",
+          "rows": [
+            {
+              "date": "2026-12-20",
+              "vendor": "anthropic",
+              "workspace": "wrkspc_delivery",
+              "model": "claude-sonnet-4-5",
+              "input_tokens": 12000,
+              "output_tokens": 3500,
+              "cached_tokens": 45000,
+              "cost": 18.75,
+              "currency": "USD",
+              "source": "anthropic-analytics-api"
+            }
+          ]
+        }
+        """;
+
+        var firstPush = await collectorClient.PostAsync("/api/agent-activity/ingest", new StringContent(payloadJson, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, firstPush.StatusCode);
+
+        // 3. Re-pushing the exact same period updates rather than double-counting.
+        var secondPush = await collectorClient.PostAsync("/api/agent-activity/ingest", new StringContent(payloadJson, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, secondPush.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var repo = scope.ServiceProvider.GetRequiredService<IAgentActivityRepository>();
+            var data = await repo.ReadAsync(tenant);
+            var run = Assert.Single(data.Runs);
+            Assert.Equal("Anthropic", run.Tool);
+            Assert.Equal("claude-sonnet-4-5", run.Model);
+            var cost = Assert.Single(data.Costs);
+            Assert.Equal(12000, cost.InputTokens);
+            Assert.Equal(3500, cost.OutputTokens);
+            Assert.Equal(45000, cost.CachedTokens);
+            Assert.Equal(18.75m, cost.Amount);
+            Assert.Equal("USD", cost.Currency);
+            Assert.Equal("wrkspc_delivery", cost.Workspace);
+            Assert.Equal("anthropic-analytics-api", cost.Source);
+
+            // Other tenant never sees pushed rows.
+            var otherData = await repo.ReadAsync(otherTenant);
+            Assert.Empty(otherData.Runs);
+            Assert.Empty(otherData.Costs);
+
+            // 4. Revoking the token immediately blocks further pushes.
+            var tokens = scope.ServiceProvider.GetRequiredService<IAgentActivityIngestTokenService>();
+            Assert.True((await tokens.RevokeTokenAsync(tenant, tokenKey)).Succeeded);
+        }
+
+        var afterRevoke = await collectorClient.PostAsync("/api/agent-activity/ingest", new StringContent(payloadJson, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Unauthorized, afterRevoke.StatusCode);
     }
 
     private async Task<Guid> CreateTenantAsync(bool switchOn)

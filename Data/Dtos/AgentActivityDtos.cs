@@ -4,14 +4,14 @@ using Umbraco.Cms.Infrastructure.Persistence.DatabaseAnnotations;
 namespace ProgrammePulse.Data.Dtos;
 
 // Agent activity (proof of concept). Every table carries a non-nullable
-// tenantId. Records are keyed on the id the imported file gives them, so a
-// replayed import updates rather than duplicates. See docs/agent-activity-poc.md.
+// tenantId. Records are keyed on the id the imported file or collector gives
+// them, so a replayed import or push updates rather than duplicates.
+// See docs/agent-activity-poc.md.
 
 /// <summary>
-/// Bronze: one row per accepted import. The stored payload is the
-/// allow-listed, normalised document — only the fields this feature reads —
-/// never the file as uploaded, because an agent export can carry prompts,
-/// transcripts or output text that this product has no reason to keep.
+/// Bronze: one row per accepted import or collector push. The stored payload is
+/// the allow-listed, normalised document — only the fields this feature reads —
+/// never raw prompts, transcripts, or output text.
 /// Append-only: an import is never edited or removed by a later one.
 /// </summary>
 [TableName(TableName)]
@@ -69,7 +69,7 @@ internal sealed class AgentActivityImportDto
     public DateTime ImportedAtUtc { get; set; }
 }
 
-/// <summary>Silver: a work item named by the agent export. Unique on (tenantId, externalId).</summary>
+/// <summary>Silver: a work item named by an agent export. Unique on (tenantId, externalId).</summary>
 [TableName(TableName)]
 [ExplicitColumns]
 internal sealed class AgentActivityWorkItemDto
@@ -256,6 +256,10 @@ internal sealed class AgentActivityCostDto
     [NullSetting(NullSetting = NullSettings.Null)]
     public long? OutputTokens { get; set; }
 
+    [Column("cachedTokens")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public long? CachedTokens { get; set; }
+
     [Column("amount")]
     [NullSetting(NullSetting = NullSettings.Null)]
     public decimal? Amount { get; set; }
@@ -264,6 +268,16 @@ internal sealed class AgentActivityCostDto
     [Length(8)]
     [NullSetting(NullSetting = NullSettings.Null)]
     public string? Currency { get; set; }
+
+    [Column("workspace")]
+    [Length(128)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? Workspace { get; set; }
+
+    [Column("source")]
+    [Length(64)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? Source { get; set; }
 
     [Column("importKey")]
     public Guid ImportKey { get; set; }
@@ -348,66 +362,55 @@ internal sealed class AgentActivityDecisionDto
 }
 
 /// <summary>
-/// Per-tenant connector configuration for an AI agent vendor. Stores only the
-/// DataProtection-encrypted credential and sync status; never plaintext keys.
-/// Unique on (tenantId, provider).
+/// Per-tenant write-only ingest token for local collector scripts.
+/// Stores only the SHA-256 hex digest and a non-secret display prefix — never
+/// the raw token and never any vendor Admin API key.
 /// </summary>
 [TableName(TableName)]
 [ExplicitColumns]
-internal sealed class AgentActivityConnectionDto
+internal sealed class AgentActivityIngestTokenDto
 {
-    public const string TableName = "AgentActivity_Connection";
+    public const string TableName = "AgentActivity_IngestToken";
 
     [Column("id")]
     [PrimaryKeyColumn(AutoIncrement = true)]
     public int Id { get; set; }
 
-    [Column("connectionKey")]
+    [Column("tokenKey")]
     [Index(IndexTypes.UniqueNonClustered)]
-    public Guid ConnectionKey { get; set; }
+    public Guid TokenKey { get; set; }
 
     [Column("tenantId")]
     public Guid TenantId { get; set; }
 
-    [Column("provider")]
-    [Length(64)]
-    public string Provider { get; set; } = null!;
+    [Column("label")]
+    [Length(128)]
+    public string Label { get; set; } = null!;
 
-    [Column("status")]
-    [Length(32)]
-    public string Status { get; set; } = null!;
+    [Column("tokenPrefix")]
+    [Length(24)]
+    public string TokenPrefix { get; set; } = null!;
+
+    [Column("tokenHash")]
+    [Length(64)]
+    public string TokenHash { get; set; } = null!;
 
     [Column("scope")]
-    [Length(128)]
-    [NullSetting(NullSetting = NullSettings.Null)]
-    public string? Scope { get; set; }
+    [Length(32)]
+    public string Scope { get; set; } = null!;
 
-    [Column("protectedCredentialJson")]
-    [SpecialDbType(SpecialDbTypes.NVARCHARMAX)]
+    [Column("createdByMemberId")]
     [NullSetting(NullSetting = NullSettings.Null)]
-    public string? ProtectedCredentialJson { get; set; }
-
-    [Column("lastSyncedAtUtc")]
-    [NullSetting(NullSetting = NullSettings.Null)]
-    public DateTime? LastSyncedAtUtc { get; set; }
-
-    [Column("lastSyncSummary")]
-    [Length(512)]
-    [NullSetting(NullSetting = NullSettings.Null)]
-    public string? LastSyncSummary { get; set; }
-
-    [Column("lastError")]
-    [Length(512)]
-    [NullSetting(NullSetting = NullSettings.Null)]
-    public string? LastError { get; set; }
-
-    [Column("connectedByMemberId")]
-    [NullSetting(NullSetting = NullSettings.Null)]
-    public int? ConnectedByMemberId { get; set; }
+    public int? CreatedByMemberId { get; set; }
 
     [Column("createdAtUtc")]
     public DateTime CreatedAtUtc { get; set; }
 
-    [Column("updatedAtUtc")]
-    public DateTime UpdatedAtUtc { get; set; }
+    [Column("lastUsedAtUtc")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public DateTime? LastUsedAtUtc { get; set; }
+
+    [Column("revokedAtUtc")]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public DateTime? RevokedAtUtc { get; set; }
 }

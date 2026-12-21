@@ -56,6 +56,10 @@ builder.Services.AddRateLimiter(options =>
             ClientPartitionKey(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.SyncPermitLimit, Window = limits.SyncWindow, QueueLimit = 0 });
     });
+    options.AddPolicy("ingest", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientPartitionKey(context),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
     static string ClientPartitionKey(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

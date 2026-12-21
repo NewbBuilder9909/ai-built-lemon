@@ -17,7 +17,8 @@ public sealed class AgentActivityMigrationPlan : MigrationPlan
         From(string.Empty)
             .To<AddAgentActivityTables>("2026-12-agentactivity-01")
             .To<AddAgentActivityConnectionsTable>("2026-12-agentactivity-02")
-            .To<AddAgentActivityModelAndScopeColumns>("2026-12-agentactivity-03");
+            .To<AddAgentActivityModelAndScopeColumns>("2026-12-agentactivity-03")
+            .To<SwitchToLocalCollectorAndIngestTokens>("2026-12-agentactivity-04");
     }
 }
 
@@ -49,42 +50,27 @@ public sealed class AddAgentActivityTables(IMigrationContext context) : AsyncMig
 
     private void CreateTableIfMissing<TDto>(string tableName)
     {
-        if (!SqlSyntax.DoesTableExist(Database, tableName))
-        {
-            Create.Table<TDto>().Do();
-        }
+        if (!TableExists(tableName)) Create.Table<TDto>().Do();
     }
 
-    private void CreateUniqueIndexIfMissing(string indexName, string table, string columns) =>
+    private void CreateUniqueIndexIfMissing(string indexName, string tableName, string columns) =>
         Database.Execute(
-            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{indexName}' AND object_id = OBJECT_ID('[{table}]')) " +
-            $"CREATE UNIQUE NONCLUSTERED INDEX [{indexName}] ON [{table}] {columns}");
+            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{indexName}' AND object_id = OBJECT_ID('[{tableName}]')) " +
+            $"CREATE UNIQUE NONCLUSTERED INDEX [{indexName}] ON [{tableName}] {columns}");
 
-    private void CreateIndexIfMissing(string indexName, string table, string columns) =>
+    private void CreateIndexIfMissing(string indexName, string tableName, string columns) =>
         Database.Execute(
-            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{indexName}' AND object_id = OBJECT_ID('[{table}]')) " +
-            $"CREATE NONCLUSTERED INDEX [{indexName}] ON [{table}] {columns}");
+            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{indexName}' AND object_id = OBJECT_ID('[{tableName}]')) " +
+            $"CREATE NONCLUSTERED INDEX [{indexName}] ON [{tableName}] {columns}");
 }
 
-/// <summary>Creates the per-tenant vendor connector table. Idempotent.</summary>
+/// <summary>Historical migration step kept for databases upgrading from 01 -> 04. Superseded by step 04.</summary>
 public sealed class AddAgentActivityConnectionsTable(IMigrationContext context) : AsyncMigrationBase(context)
 {
-    protected override Task MigrateAsync()
-    {
-        if (!SqlSyntax.DoesTableExist(Database, AgentActivityConnectionDto.TableName))
-        {
-            Create.Table<AgentActivityConnectionDto>().Do();
-        }
-
-        Database.Execute(
-            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_AgentActivity_Connection_tenant_provider' AND object_id = OBJECT_ID('[{AgentActivityConnectionDto.TableName}]')) " +
-            $"CREATE UNIQUE NONCLUSTERED INDEX [UX_AgentActivity_Connection_tenant_provider] ON [{AgentActivityConnectionDto.TableName}] ([tenantId], [provider])");
-
-        return Task.CompletedTask;
-    }
+    protected override Task MigrateAsync() => Task.CompletedTask;
 }
 
-/// <summary>Adds nullable model column on AgentActivity_Run and scope column on AgentActivity_Connection. Idempotent.</summary>
+/// <summary>Adds nullable model column on AgentActivity_Run. Idempotent.</summary>
 public sealed class AddAgentActivityModelAndScopeColumns(IMigrationContext context) : AsyncMigrationBase(context)
 {
     protected override Task MigrateAsync()
@@ -92,9 +78,48 @@ public sealed class AddAgentActivityModelAndScopeColumns(IMigrationContext conte
         Database.Execute(
             $"IF COL_LENGTH('{AgentActivityRunDto.TableName}', 'model') IS NULL " +
             $"ALTER TABLE [{AgentActivityRunDto.TableName}] ADD [model] NVARCHAR(128) NULL;");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Removes server-side vendor credential storage (AgentActivity_Connection),
+/// adds the hashed write-only ingest token table (AgentActivity_IngestToken),
+/// and adds normalised cost columns (cachedTokens, workspace, source) on AgentActivity_Cost.
+/// Idempotent.
+/// </summary>
+public sealed class SwitchToLocalCollectorAndIngestTokens(IMigrationContext context) : AsyncMigrationBase(context)
+{
+    protected override Task MigrateAsync()
+    {
+        if (TableExists("AgentActivity_Connection"))
+        {
+            Database.Execute("DROP TABLE [AgentActivity_Connection];");
+        }
+
+        if (!TableExists(AgentActivityIngestTokenDto.TableName))
+        {
+            Create.Table<AgentActivityIngestTokenDto>().Do();
+        }
+
         Database.Execute(
-            $"IF COL_LENGTH('{AgentActivityConnectionDto.TableName}', 'scope') IS NULL " +
-            $"ALTER TABLE [{AgentActivityConnectionDto.TableName}] ADD [scope] NVARCHAR(128) NULL;");
+            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_AgentActivity_IngestToken_tokenHash' AND object_id = OBJECT_ID('[{AgentActivityIngestTokenDto.TableName}]')) " +
+            $"CREATE UNIQUE NONCLUSTERED INDEX [UX_AgentActivity_IngestToken_tokenHash] ON [{AgentActivityIngestTokenDto.TableName}] ([tokenHash])");
+
+        Database.Execute(
+            $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_AgentActivity_IngestToken_tenant_createdAt' AND object_id = OBJECT_ID('[{AgentActivityIngestTokenDto.TableName}]')) " +
+            $"CREATE NONCLUSTERED INDEX [IX_AgentActivity_IngestToken_tenant_createdAt] ON [{AgentActivityIngestTokenDto.TableName}] ([tenantId], [createdAtUtc])");
+
+        Database.Execute(
+            $"IF COL_LENGTH('{AgentActivityCostDto.TableName}', 'cachedTokens') IS NULL " +
+            $"ALTER TABLE [{AgentActivityCostDto.TableName}] ADD [cachedTokens] BIGINT NULL;");
+        Database.Execute(
+            $"IF COL_LENGTH('{AgentActivityCostDto.TableName}', 'workspace') IS NULL " +
+            $"ALTER TABLE [{AgentActivityCostDto.TableName}] ADD [workspace] NVARCHAR(128) NULL;");
+        Database.Execute(
+            $"IF COL_LENGTH('{AgentActivityCostDto.TableName}', 'source') IS NULL " +
+            $"ALTER TABLE [{AgentActivityCostDto.TableName}] ADD [source] NVARCHAR(64) NULL;");
+
         return Task.CompletedTask;
     }
 }

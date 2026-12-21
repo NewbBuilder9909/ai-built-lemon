@@ -204,7 +204,7 @@ public static class AgentActivityParser
             artifacts = d.Artifacts.Select(a => new { id = a.ExternalId, runId = a.RunExternalId, kind = a.Kind, url = a.Reference }),
             decisions = d.Decisions.Select(x => new { id = x.ExternalId, artifactId = x.ArtifactExternalId, kind = x.Kind, status = x.Status, decidedUtc = x.DecidedUtc }),
             interactions = d.HasInteractions ? d.Interactions.Select(x => new { id = x.ExternalId, runId = x.RunExternalId, sequence = x.Sequence, kind = x.Kind, occurredUtc = x.OccurredUtc }) : null,
-            costs = d.HasCosts ? d.Costs.Select(c => new { id = c.ExternalId, runId = c.RunExternalId, workItemId = c.WorkItemExternalId, inputTokens = c.InputTokens, outputTokens = c.OutputTokens, amount = c.Amount, currency = c.Currency }) : null
+            costs = d.HasCosts ? d.Costs.Select(c => new { id = c.ExternalId, runId = c.RunExternalId, workItemId = c.WorkItemExternalId, inputTokens = c.InputTokens, outputTokens = c.OutputTokens, cachedTokens = c.CachedTokens, amount = c.Amount, currency = c.Currency, workspace = c.Workspace, source = c.Source }) : null
         }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, WriteIndented = true });
 
     private static IEnumerable<(JsonElement, int)> Items(JsonElement root, string name, List<string> errors, ref int dropped)
