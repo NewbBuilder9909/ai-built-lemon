@@ -1,0 +1,70 @@
+@using ProgrammePulse.Models.AgentActivity
+@model AgentActivityImportResult?
+
+<p><a href="/staffops/agent-activity">← Agent activity</a> · <a href="/staffops/agent-activity/connectors">Vendor connectors</a></p>
+
+@if (Model is not null)
+{
+    @if (Model.Imported)
+    {
+        <p class="ops-banner ops-banner--info" role="status"><strong>@Model.Message</strong> <a href="/staffops/agent-activity">See agent activity</a></p>
+    }
+    else
+    {
+        <div class="ops-banner ops-banner--error" role="alert">
+            <strong>@Model.Message</strong>
+            <ul>
+                @foreach (var e in Model.Errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        </div>
+    }
+    @if (Model.Notes.Count > 0)
+    {
+        <ul class="ops-empty-state">
+            @foreach (var n in Model.Notes)
+            {
+                <li>@n</li>
+            }
+        </ul>
+    }
+}
+
+<section class="ops-panel">
+    <h2 class="ops-panel__heading">Import an agent activity export</h2>
+    <p>
+        Upload a JSON export of AI agent runs. The file follows the shape of the offline agent delivery fixture:
+        <code>workItems</code>, <code>runs</code> (each marked <code>actorType</code> agent or human), <code>artifacts</code> and <code>decisions</code>,
+        optionally with <code>interactions</code> (kind, order and time only) and <code>costs</code> (tokens or money, only where the tool reports them).
+        Also supports local session logs (<code>.jsonl</code> from Claude Code, OpenAI Codex CLI, Aider <code>--analytics-log</code>, or Amazon Bedrock Model Invocation Logs including Amazon Ergo), session JSON exports (OpenCode <code>opencode export</code> and Cline <code>taskHistory.json</code>), and billing CSV exports (<code>.csv</code> from AWS Cost &amp; Usage Reports for Amazon Bedrock / Ergo, Google Cloud Billing for Gemini, and DeepSeek Platform). Prompts, message bodies and output text are dropped on import. No credentials are needed for file imports.
+    </p>
+    <p>
+        Only those fields are stored. Prompts, transcripts and output text are dropped on import, even if the file contains them.
+        The file is imported into your own organisation; a tenant label inside the file never chooses where it goes.
+        Importing the same file again updates the same records rather than duplicating them.
+    </p>
+    <form method="post" action="/staffops/agent-activity/import" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <p>
+            <label for="agent-activity-file">JSON, JSONL or CSV file (up to 5 MB)</label><br />
+            <input type="file" id="agent-activity-file" name="file" accept=".json,.jsonl,.csv,application/json,text/csv" required />
+        </p>
+        <button type="submit" class="ops-button">Import</button>
+    </form>
+</section>
+
+<section class="ops-panel">
+    <h2 class="ops-panel__heading">Fictional demo data</h2>
+    <p>
+        A made-up export for the Northstar Digital demo: Codex, Claude, Copilot and Cursor runs across its programmes,
+        including a change merged with no review recorded, runs linked to no work item and costs the source didn't report.
+        Load it into a demonstration organisation, never a customer's.
+    </p>
+    <form method="post" action="/staffops/agent-activity/import/demo">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="ops-button ops-button--secondary">Load Northstar demo agent activity</button>
+    </form>
+    <p><a href="/staffops/agent-activity/import/demo">Download the demo JSON</a></p>
+</section>

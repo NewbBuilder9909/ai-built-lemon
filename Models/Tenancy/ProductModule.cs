@@ -24,6 +24,7 @@ public static class ProductModules
     public const string ServiceHealth = "service-health";
     public const string SelfService = "self-service";
     public const string ExecutiveReview = "executive-review";
+    public const string AgentActivity = "agent-activity";
 
     public static readonly IReadOnlyList<ProductModule> All =
     [
@@ -47,7 +48,9 @@ public static class ProductModules
             "My Work, My Profile, leave requests and leave approvals."),
         new(ExecutiveReview, "Executive review",
             "Multi-market executive review packs. Also needs the deployment's executive review setting.",
-            ProductFeature.ReportingHub)
+            ProductFeature.ReportingHub),
+        new(AgentActivity, "Agent activity",
+            "Proof of concept: which AI coding agents ran which tasks, what they cost, how they interacted, and how that reaches delivery work.")
     ];
 
     public static ProductModule? Find(string? key) =>

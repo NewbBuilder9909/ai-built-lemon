@@ -1,0 +1,127 @@
+@model ProgrammePulse.Controllers.AgentActivityConnectorsPageModel
+@{
+    Layout = "~/Views/StaffOps/_Layout.cshtml";
+}
+
+<section class="card" style="margin-bottom: 1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+        <div>
+            <h1>Collector &amp; ingest tokens</h1>
+            <p class="muted" style="max-width:52rem;">
+                Vendor Admin API keys (such as Anthropic or OpenAI organisation keys) are <strong>never entered into, stored on, or sent to AssayerHQ</strong>.
+                Instead, run the local collector script on your own machine, where it reads vendor keys directly from your OS secrets store
+                (macOS Keychain, Windows Credential Manager, or Linux Secret Service) and pushes normalised daily rows to
+                <code>POST /api/agent-activity/ingest</code> using a scoped, write-only ingest token below.
+            </p>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+            <a class="btn btn-secondary" href="/staffops/agent-activity">Back to Agent activity</a>
+            <a class="btn btn-secondary" href="/staffops/agent-activity/import">Import CSV / JSONL</a>
+        </div>
+    </div>
+
+    @if (Model.Feedback is not null)
+    {
+        <div class="alert @(Model.Feedback.Succeeded ? "alert-success" : "alert-danger")" style="margin-top:1rem;">
+            <p style="margin:0;">@Model.Feedback.Message</p>
+            @if (Model.Feedback.CreatedToken is { } created)
+            {
+                <div style="margin-top:0.75rem; padding:0.75rem; background:#111827; color:#f9fafb; border-radius:6px; font-family:monospace; word-break:break-all;">
+                    @created.RawToken
+                </div>
+                <p class="muted" style="margin:0.5rem 0 0 0; font-size:0.9rem;">
+                    Scope: <code>@created.Scope</code> (write-only &mdash; cannot read reports or access Admin routes).
+                    Store this token in your OS secrets store; only its SHA-256 hash is kept on the server.
+                </p>
+            }
+        </div>
+    }
+</section>
+
+<section class="card" style="margin-bottom: 1.5rem;">
+    <h2>Write-only ingest tokens</h2>
+    <p class="muted">
+        Each token is scoped strictly to <code>agent_activity:write</code> for this organisation and can be revoked at any time.
+    </p>
+
+    <form method="post" action="/staffops/agent-activity/connectors/tokens" style="display:flex; gap:0.75rem; align-items:flex-end; flex-wrap:wrap; margin-bottom:1.25rem;">
+        @Html.AntiForgeryToken()
+        <div>
+            <label for="token-label" style="display:block; font-weight:600; margin-bottom:0.25rem;">Token label</label>
+            <input id="token-label" name="label" type="text" maxlength="128" placeholder="e.g. John's laptop daily collector" style="min-width:20rem;" />
+        </div>
+        <button type="submit" class="btn btn-primary">Create ingest token</button>
+    </form>
+
+    @if (Model.Tokens.Count == 0)
+    {
+        <p class="muted">No ingest tokens created yet.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Label</th>
+                    <th>Prefix</th>
+                    <th>Scope</th>
+                    <th>Created (UTC)</th>
+                    <th>Last used (UTC)</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var token in Model.Tokens)
+                {
+                    <tr>
+                        <td>@token.Label</td>
+                        <td><code>@token.TokenPrefix&hellip;</code></td>
+                        <td><code>@token.Scope</code></td>
+                        <td>@token.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@(token.LastUsedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Never")</td>
+                        <td>@(token.IsRevoked ? $"Revoked ({token.RevokedAtUtc:yyyy-MM-dd HH:mm})" : "Active")</td>
+                        <td>
+                            @if (!token.IsRevoked)
+                            {
+                                <form method="post" action="/staffops/agent-activity/connectors/tokens/@token.TokenKey/revoke" style="margin:0;">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-secondary btn-sm">Revoke</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<section class="card">
+    <h2>Supported vendors &amp; collection paths</h2>
+    <p class="muted">
+        All vendor API pulls happen locally via <code>scripts/agent-collector/</code> (one adapter per vendor).
+        File exports and local session logs can also be uploaded directly on the <a href="/staffops/agent-activity/import">Import</a> page.
+    </p>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Vendor</th>
+                <th>Collection path</th>
+                <th>Where keys live</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var v in Model.Vendors)
+            {
+                <tr>
+                    <td><strong>@v.DisplayName</strong></td>
+                    <td>@v.CollectionMethod</td>
+                    <td>@v.KeyLocation</td>
+                    <td>@v.Notes</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>

@@ -78,6 +78,9 @@ jobs:
       - name: Unit tests
         run: dotnet test ProgrammePulse.Tests/ProgrammePulse.Tests.csproj --no-build --configuration Release --filter "FullyQualifiedName!~Integration&FullyQualifiedName!~Personas" --logger "trx;LogFileName=unit-test-results.trx"
 
+      - name: Collector unit tests
+        run: python3 -m unittest discover -s scripts/agent-collector/tests -v
+
       - name: Integration and render tests
         run: dotnet test ProgrammePulse.Tests/ProgrammePulse.Tests.csproj --no-build --configuration Release --filter "FullyQualifiedName~Integration|FullyQualifiedName~Personas" --logger "trx;LogFileName=integration-test-results.trx"
         env:
