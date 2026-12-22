@@ -42,6 +42,7 @@ GET  /staffops/platform/tenants | caps: ManagePlatform | tenant: no | antiforger
 GET  /staffops/platform/tenants/{tenantKey:guid}/onboarding | caps: ManagePlatform | tenant: no | antiforgery: no | module: -
 GET  /staffops/platform/tenants/{tenantKey:guid}/purge | caps: ManagePlatform | tenant: no | antiforgery: no | module: -
 GET  /staffops/programme | caps: ViewPortfolio | tenant: yes | antiforgery: no | module: -
+GET  /staffops/programme-agent | caps: ManageIntegrations | tenant: yes | antiforgery: no | module: programme-agent-mcp
 GET  /staffops/programme/connections | caps: ManageIntegrations | tenant: yes | antiforgery: no | module: -
 GET  /staffops/programme/customers | caps: ManageCustomers | tenant: yes | antiforgery: no | module: -
 GET  /staffops/programme/evidence-check | caps: ViewDeliveryReporting | tenant: yes | antiforgery: no | module: -
@@ -142,6 +143,8 @@ POST /staffops/platform/tenants/{tenantKey:guid}/onboarding/administrator | caps
 POST /staffops/platform/tenants/{tenantKey:guid}/plan | caps: ManagePlatform | tenant: no | antiforgery: yes | module: -
 POST /staffops/platform/tenants/{tenantKey:guid}/purge | caps: ManagePlatform | tenant: no | antiforgery: yes | module: -
 POST /staffops/platform/tenants/{tenantKey:guid}/status | caps: ManagePlatform | tenant: no | antiforgery: yes | module: -
+POST /staffops/programme-agent/tokens | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: programme-agent-mcp
+POST /staffops/programme-agent/tokens/{tokenKey:guid}/revoke | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: programme-agent-mcp
 POST /staffops/programme/connections/clickup | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: -
 POST /staffops/programme/connections/clickup/clear | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: -
 POST /staffops/programme/connections/hubplanner | caps: ManageIntegrations | tenant: yes | antiforgery: yes | module: -

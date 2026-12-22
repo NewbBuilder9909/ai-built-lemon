@@ -1,0 +1,130 @@
+@model ProgrammePulse.Controllers.ProgrammeAgentMcpPageModel
+@{
+    Layout = "~/Views/StaffOps/_Layout.cshtml";
+}
+
+<section class="page-head">
+    <div>
+        <p class="eyebrow">Proof of concept &middot; Read-only MCP</p>
+        <h1>Programme agent (MCP)</h1>
+        <p class="lede">
+            Connect an external LLM (Claude, Cursor, ChatGPT or another MCP client) to query this organisation&rsquo;s
+            combined delivery evidence, programme budgets and AI agent activity via a scoped, revocable, read-only
+            Model Context Protocol endpoint.
+        </p>
+    </div>
+</section>
+
+@if (Model.Feedback is { } fb)
+{
+    <div class="callout @(fb.Succeeded ? "callout-info" : "callout-warning")" style="margin-bottom:1.5rem;">
+        <p><strong>@fb.Message</strong></p>
+        @if (fb.CreatedToken is { } created)
+        {
+            <p class="muted">Copy this Bearer token now. AssayerHQ stores only its SHA-256 hash and will not show the raw token again.</p>
+            <pre style="padding:0.75rem; overflow-x:auto;"><code>@created.RawToken</code></pre>
+            <p class="muted">Scope: <code>@created.Scope</code> &middot; Commercials: <strong>@(created.IncludeCommercials ? "Included" : "Excluded")</strong></p>
+        }
+    </div>
+}
+
+<section class="card" style="margin-bottom:1.5rem;">
+    <h2>Security boundaries</h2>
+    <ul>
+        <li><strong>Strictly read-only:</strong> MCP tokens carry only <code>programme_agent:read</code> or <code>programme_agent:read_commercials</code>. They never establish a StaffOps session and cannot access <code>/staffops/*</code> or <code>/api/agent-activity/ingest</code>.</li>
+        <li><strong>Commercials opt-in:</strong> Monetary costs, programme budgets, burn percentages and AI spend are excluded by default (<code>null</code>) unless you tick <em>Include commercials</em> when issuing a token.</li>
+        <li><strong>Tenant-isolated &amp; revocable:</strong> Every request is scoped to this organisation and can be revoked immediately below.</li>
+        <li><strong>No external LLM keys stored:</strong> You bring your own Claude, Cursor or ChatGPT client; AssayerHQ never asks for or stores external LLM API keys.</li>
+        <li><strong>No fabricated ROI:</strong> Where budgets, staff rates, work item links or outcome baselines are missing, tools return <code>null</code> alongside explicit gaps.</li>
+    </ul>
+</section>
+
+<section class="card" style="margin-bottom:1.5rem;">
+    <h2>Read-only MCP tokens</h2>
+    <form method="post" action="/staffops/programme-agent/tokens" style="display:flex; flex-wrap:wrap; gap:1rem; align-items:flex-end; margin-bottom:1.5rem;">
+        @Html.AntiForgeryToken()
+        <div>
+            <label for="mcp-token-label" style="display:block; font-weight:600; margin-bottom:0.25rem;">Token label</label>
+            <input id="mcp-token-label" name="label" type="text" maxlength="128" placeholder="e.g. Claude Desktop — portfolio review" style="min-width:20rem;" />
+        </div>
+        <div style="padding-bottom:0.35rem;">
+            <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                <input type="checkbox" name="includeCommercials" value="true" />
+                <span>Include commercials (budgets, staff cost &amp; AI spend)</span>
+            </label>
+        </div>
+        <button type="submit" class="btn btn-primary">Create MCP token</button>
+    </form>
+
+    @if (Model.Tokens.Count == 0)
+    {
+        <p class="muted">No read-only MCP tokens created yet.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Label</th>
+                    <th>Prefix</th>
+                    <th>Scope</th>
+                    <th>Commercials</th>
+                    <th>Created (UTC)</th>
+                    <th>Last used (UTC)</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var token in Model.Tokens)
+                {
+                    <tr>
+                        <td>@token.Label</td>
+                        <td><code>@token.TokenPrefix&hellip;</code></td>
+                        <td><code>@token.Scope</code></td>
+                        <td>@(token.IncludeCommercials ? "Included" : "Excluded")</td>
+                        <td>@token.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@(token.LastUsedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Never")</td>
+                        <td>@(token.IsRevoked ? $"Revoked ({token.RevokedAtUtc:yyyy-MM-dd HH:mm})" : "Active")</td>
+                        <td>
+                            @if (!token.IsRevoked)
+                            {
+                                <form method="post" action="/staffops/programme-agent/tokens/@token.TokenKey/revoke" style="margin:0;">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-secondary btn-sm">Revoke</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<section class="card" style="margin-bottom:1.5rem;">
+    <h2>Connection details &amp; example client configuration</h2>
+    <p><strong>Endpoint (Streamable HTTP, JSON-RPC 2.0):</strong> <code>POST @Model.EndpointUrl</code></p>
+    <p><strong>Authentication header:</strong> <code>Authorization: Bearer &lt;your-asq_mcp_-token&gt;</code></p>
+
+    <h3>Available read-only tools &amp; prompt</h3>
+    <ul>
+        <li><code>get_programme_overview</code> &mdash; Portfolio and programme delivery snapshot, health signals, Evidence Check readiness, risks/issues/alerts, AI agent totals, budgets (when permitted) and data gaps.</li>
+        <li><code>get_project_detail</code> &mdash; Single project deep dive (by GUID, external ID or name) with workstreams, milestones, linked AI runs/models, financials (when permitted) and explicit ROI readiness.</li>
+        <li><code>get_agent_spend_and_usage</code> &mdash; AI agent breakdown by tool/vendor, model (including Amazon Ergo) and workspace, tokens, spend (when permitted), unlinked-run share and unreviewed merges.</li>
+        <li><code>get_programme_evidence_gaps</code> &mdash; Consolidated delivery, AI agent, budget, freshness and ROI outcome-baseline gaps.</li>
+        <li>Prompt: <code>programme_roi_review</code> &mdash; Master Programme Agent review template that instructs the LLM to cite exact IDs and flag missing evidence rather than guessing.</li>
+    </ul>
+
+    <h3>Example MCP client configuration (Claude / Cursor / ChatGPT)</h3>
+    <pre style="padding:0.75rem; overflow-x:auto;"><code>{
+  "mcpServers": {
+    "assayerhq-programme-agent": {
+      "url": "@Model.EndpointUrl",
+      "headers": {
+        "Authorization": "Bearer YOUR_ASQ_MCP_TOKEN"
+      }
+    }
+  }
+}</code></pre>
+</section>

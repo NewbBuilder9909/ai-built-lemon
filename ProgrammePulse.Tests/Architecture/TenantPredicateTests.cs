@@ -53,6 +53,7 @@ public partial class TenantPredicateTests
         ["Security/RevokeMfaChallengesOnMemberSaved.HandleAsync"] = "Platform: sign-in challenge.",
         ["Staff/StaffRepository.GetByMemberIdAsync"] = "Platform: tenant resolution itself starts here (member → staff → tenant).",
         ["AgentActivity/AgentActivityRepository.FindActiveIngestTokenByHashAsync"] = "Platform: bearer ingest token authentication resolves the tenant from the unique SHA-256 token hash.",
+        ["ProgrammeAgent/ProgrammeAgentMcpTokenRepository.FindActiveTokenByHashAsync"] = "Platform: bearer MCP token authentication resolves the tenant from the unique SHA-256 token hash.",
         ["Staff/StaffRepository.GetAllAsync"] = "Platform: only the Platform Admin console (TenantAdminService) counts staff across tenants.",
         ["Tenancy/TenantRepository.GetAllAsync"] = "Platform: the tenant list for the Platform Admin console.",
         ["ProgrammeOps/SyncRunRepository.FirstAsync"] = "Helper: runs a builder its callers have already scoped (GetLatestAsync et al.) or named AcrossTenants.",

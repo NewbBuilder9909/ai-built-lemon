@@ -25,6 +25,7 @@ public static class ProductModules
     public const string SelfService = "self-service";
     public const string ExecutiveReview = "executive-review";
     public const string AgentActivity = "agent-activity";
+    public const string ProgrammeAgentMcp = "programme-agent-mcp";
 
     public static readonly IReadOnlyList<ProductModule> All =
     [
@@ -50,7 +51,9 @@ public static class ProductModules
             "Multi-market executive review packs. Also needs the deployment's executive review setting.",
             ProductFeature.ReportingHub),
         new(AgentActivity, "Agent activity",
-            "Proof of concept: which AI coding agents ran which tasks, what they cost, how they interacted, and how that reaches delivery work.")
+            "Proof of concept: which AI coding agents ran which tasks, what they cost, how they interacted, and how that reaches delivery work."),
+        new(ProgrammeAgentMcp, "Programme agent (MCP)",
+            "Proof of concept: read-only Model Context Protocol endpoint so an external LLM can query combined delivery, cost and AI agent data with explicit evidence gaps.")
     ];
 
     public static ProductModule? Find(string? key) =>
