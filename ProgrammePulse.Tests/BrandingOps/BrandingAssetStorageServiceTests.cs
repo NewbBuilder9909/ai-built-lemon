@@ -117,10 +117,20 @@ public sealed class BrandingAssetStorageServiceTests : IDisposable
     public async Task Exif_metadata_is_not_carried_into_the_stored_file()
     {
         using var source = new Image<Rgba32>(64, 64);
-        source.Metadata.ExifProfile = new ExifProfile();
-        source.Metadata.ExifProfile.SetValue(ExifTag.GPSLatitudeRef, "N");
+        // ImageSharp 3.2.1 rejects assigning an empty EXIF profile, so the
+        // GPS tag is set on the profile before it is attached to the image.
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+        source.Metadata.ExifProfile = exif;
         using var buffer = new MemoryStream();
         await source.SaveAsync(buffer, new JpegEncoder());
+
+        // The upload must really carry EXIF, otherwise the check below proves nothing.
+        using (var uploaded = Image.Load(buffer.ToArray()))
+        {
+            Assert.NotNull(uploaded.Metadata.ExifProfile);
+            Assert.True(uploaded.Metadata.ExifProfile.TryGetValue(ExifTag.GPSLatitudeRef, out _));
+        }
 
         var asset = await _sut.StoreAsync(Upload(buffer.ToArray(), "image/jpeg"), BrandingAssetType.Logo, 7, TenantId);
 
