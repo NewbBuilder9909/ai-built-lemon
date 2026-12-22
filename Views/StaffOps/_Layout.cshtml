@@ -71,7 +71,8 @@
     var canExecutiveReview = executiveOn && canReview;
     var canMarketSettings = executiveOn && canManageStaff;
     var canAgentActivity = on.Contains(ProductModules.AgentActivity) && canReview;
-    var hasModules = canAgentActivity || canReporting || canLoad || canCalibration || canContracts || canSkillCoverage || canCoveragePlan
+    var canProgrammeAgent = on.Contains(ProductModules.ProgrammeAgentMcp) && await StaffAuthorization.HasAsync(Capability.ManageIntegrations);
+    var hasModules = canAgentActivity || canProgrammeAgent || canReporting || canLoad || canCalibration || canContracts || canSkillCoverage || canCoveragePlan
         || canOwnSkills || canEvidenceSources || canServiceHealth || canOwnWork || canOwnProfile || canApproveLeave
         || canExecutiveReview || canMarketSettings;
     // The search page has its own form, so the top-bar box would only repeat it.
@@ -191,6 +192,10 @@
                             @if (canAgentActivity)
                             {
                                 <li><a class="@Css(Is("StaffAgentActivity"))" href="/staffops/agent-activity">Agent activity</a></li>
+                            }
+                            @if (canProgrammeAgent)
+                            {
+                                <li><a class="@Css(Is("StaffProgrammeAgent"))" href="/staffops/programme-agent">Programme agent (MCP)</a></li>
                             }
                             @if (canServiceHealth)
                             {
