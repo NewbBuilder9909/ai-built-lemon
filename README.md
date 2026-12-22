@@ -4,6 +4,34 @@ A multi-tenant delivery and programme management application, built in 35 days b
 
 **Status:** not in active development; maintained as a portfolio piece. Build green as of December 2026.
 
+## See it
+
+[![Delivery evidence check: the weekly review asks whether this period's delivery report can be trusted, and lists each project's readiness.](docs/media/ai-lemon-walkthrough-poster.png)](docs/media/ai-lemon-walkthrough.mp4)
+
+**Walkthrough video (2 min 48 s, captioned, no sound):** [docs/media/ai-lemon-walkthrough.mp4](docs/media/ai-lemon-walkthrough.mp4)
+
+The screenshots and video were captured from the application running locally, signed in as the administrator of the fictional Northstar Digital agency ([docs/demo-data.md](docs/demo-data.md)).
+
+![Programmes overview showing overdue milestones, blocked work items, a person booked beyond contracted hours and unmatched time.](docs/media/programmes.png)
+
+*Programmes: the items that need attention across every client programme, with a link to the evidence check.*
+
+![Delivery evidence check rating the period "Use with caveats", with each project's readiness listed beside it.](docs/media/evidence-check.png)
+
+*Delivery evidence check: whether this period's delivery report can be trusted, project by project, with the gaps behind the verdict.*
+
+![RAID register listing risks by project with severity and status.](docs/media/raid-register.png)
+
+*RAID register: risks and issues by project, with severity and status.*
+
+![Commercial position listing four contracts with model, status, ceiling, cost to date and margin.](docs/media/contracts.png)
+
+*Contracts: cost and margin for each contract, visible to administrators only.*
+
+![Skills coverage table showing skills with only one reviewed person and no reviewed backup.](docs/media/skills-coverage.png)
+
+*Skills coverage: where only one reviewed person holds a skill, shown as the organisation's exposure rather than a judgement of anyone.*
+
 ## What I did
 
 I'm a technical project manager, not a professional developer. On this project I acted as product owner and delivery lead: I set the direction, wrote and refined the briefs, split work across agents, reviewed pull requests and decided what shipped. The code was written mainly by Claude through Claude Code, with some GitHub Copilot and OpenAI Codex.
